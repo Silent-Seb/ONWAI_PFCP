@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+authors = ["ONWAI_PFCP contributors"]
+publish = false
+
+[workspace.dependencies]
+# internal crates are listed here when the first crate depends on them
+# external crates are added as each step starts using them
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"

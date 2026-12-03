@@ -1,1 +1,169 @@
 # ONWAI_PFCP
+
+A Rust library for **PFCP, the Packet Forwarding Control Protocol**: the interface between the control plane and the user plane of the
+**4G EPC with CUPS** (Sxa SGW-C↔SGW-U, Sxb PGW-C↔PGW-U, Sxc TDF-C↔TDF-U) and of the **5G core** (N4 SMF↔UPF, N4mb for multicast/broadcast),
+written from **3GPP TS 29.244 Rel-20 v20.1.0**. One codec serves all of them; the interface is a runtime profile.
+
+> **Status: step 0 of 15 is done** (repository, specs and plan). Nothing below the "Using it" heading exists yet: the API shown there is the
+> **planned** API the checklist commits to, and it is marked as such. The checklist at the end is kept ticked.
+> Rules taken from specifications that are not in the local folder are marked **verify**; see [`docs/specs.md`](docs/specs.md).
+
+**It is a library, not a network function.** It does not forward packets, does not store PDR/FAR/QER/URR state and has no UPF or SMF logic. You plug it into
+an SMF, UPF, SGW-C/U, PGW-C/U, TDF or into a test tool, and you keep ownership of session state and of what the rules mean.
+
+---
+
+## What is planned
+
+| Layer | Content | Spec |
+|---|---|---|
+| **Wire** | PFCP header (node and session forms, SEID, 24-bit sequence number, MP/FO flags), TLV reader/writer, vendor-specific IEs, raw/unknown IE preservation, message bundling | TS 29.244 §7.1, 7.2, 8.1 |
+| **IEs** | the leaf IEs, hand-written: Cause, Node ID, F-SEID, F-TEID, UE IP Address, SDF Filter, Outer Header Creation, Apply Action, Volume/Time thresholds and quotas, Usage Report triggers, ATSSS, QoS monitoring, MBS, TSC/TSN, XR/PDU-set, ... | §8.2 |
+| **Messages** | all 25 message types and every grouped IE (about 114), generated from the spec tables with presence (M/C/O), multiplicity and per-interface applicability | §7.3-7.5 |
+| **Error handling** | version-not-supported, invalid length, unknown message, missing mandatory IE, malformed IE, IE not applicable on this interface, with the Cause the spec asks for | §7.6 |
+| **Procedures** | sans-IO node logic: association setup/update/release, heartbeat and restart detection (Recovery Time Stamp), node report, session set deletion/modification, PFD management, reliable delivery (T1/N1), load and overload control with throttling | §6.2-6.5, §5.8, Annex A |
+| **Session plumbing** | session establishment/modification/deletion/report: header SEID rules, request/response matching; builders for 4G (EBI, bearer-based) and 5G (PDU session, QFI) message content | §6.3, §5.x |
+| **Transport** | tokio UDP endpoint on port 8805, CP and UP roles, per-peer handles, heartbeat tasks | §4 |
+| **Examples** | `smf_sim` ↔ `upf_sim` and `sgwc_sim` ↔ `sgwu_sim` on loopback, run by CI | this repo |
+
+**Not included:** a UPF/SMF/SGW/PGW, a session or rule store, packet forwarding, GTP-U or GTPv2-C (see TS 29.281, 29.274), DNS-based UP/CP selection
+(TS 29.303, Annex B), NAS/NGAP/S1AP (NGAP: ONWAI_ngap), SCTP (ONWAI_sctp), charging (Gy/Rf/Nchf), the HTTP/SBI side of the SMF. Rel-20 features such as
+SCONE, XR or abnormal-traffic mitigation get **codecs**, not behaviour.
+
+Where this README and a specification disagree, **the specification wins**. The specifications are not vendored (see `NOTICE.md`). The code is
+written from the specifications, not translated from another implementation.
+
+## 4G and 5G in one library
+
+PFCP is one protocol with one IE space. The spec's tables have an *Applicability* column per reference point, which the generator turns into an `Interface` profile.
+
+| Reference point | Nodes | Generation | `Interface` |
+|---|---|---|---|
+| Sxa | SGW-C ↔ SGW-U | 4G CUPS | `Sxa` |
+| Sxb | PGW-C ↔ PGW-U | 4G CUPS | `Sxb` |
+| Sxa/Sxb combined | SGW-C+PGW-C ↔ SGW-U+PGW-U | 4G CUPS | `Sxa` and `Sxb` (one association, both profiles) |
+| Sxc | TDF-C ↔ TDF-U | 4G CUPS | `Sxc` |
+| N4 | SMF ↔ UPF | 5G | `N4` |
+| N4mb | MB-SMF ↔ MB-UPF | 5G MBS | `N4mb` |
+
+Typical choices: an SMF talks `N4`; a combined SMF+PGW-C talks `N4` toward a UPF and `Sxb` toward a PGW-U, and the same codec handles both; `Interface::applies(ie_type)` tells you whether an
+IE may legally appear on that reference point, and decoding with an interface reports IEs that do not belong. Thin helper modules `profile::eps` and `profile::fivegs` build the usual
+message content (4G bearer-oriented, 5G PDU-session and QFI-oriented); they only assemble message types and own no state.
+
+## Repository structure (planned)
+
+```
+ONWAI_PFCP/
+  README.md            this file: plan, use, structure, checklist
+  CLAUDE.md            rules of the repo
+  CHANGELOG.md  CONTRIBUTING.md  NOTICE.md  LICENSE  deny.toml  rust-toolchain.toml  rustfmt.toml
+  Cargo.toml           workspace (edition 2024, unsafe forbidden)
+  .github/workflows/   ci.yml: fmt, clippy, tests, rustdoc -D warnings, cargo-deny
+  specs/model/         committed, hash-pinned JSON extracted from TS 29.244 (structure tables only); never edited by hand
+  codegen/             spec-source.toml: the pinned docx and the hashes of the model files
+  tools/               extract_29244_model.py (python3 -I, stdlib only), pcap helpers, vector generators
+  crates/
+    pfcp-wire/         Reader/Writer, header, TLV, sequence numbers, RawIe, vendor-specific IEs, bundling
+    pfcp-ie/           hand-written leaf IEs
+    pfcp-msg/          GENERATED messages and grouped IEs, Message enum, Interface profile, clause 7.6 findings
+    onwai-pfcp/        facade + sans-IO node logic + profile::{eps, fivegs}
+    onwai-pfcp-udp/    tokio UDP endpoint, examples
+    xtask/             cargo xtask gen | check
+  testdata/            hex vectors and cleared captures
+  fuzz/                cargo-fuzz targets
+  docs/                specs.md (what is local), architecture.md, ie-coverage.md (generated), procedures.md, testing.md
+```
+
+**Design in four rules.** (1) The generator reads the *regular* tables of the specification (which IEs a message or grouped IE carries, M/C/O, repeatable or not, per-interface X marks, the
+IE type and message type tables) and emits the Rust types; the roughly 290 leaf IEs with octet/bit layouts are written by hand because their tables vary too much to parse. (2) Anything not decoded
+is kept as a raw TLV and re-encoded byte-identical, so the library round-trips at every step of the plan. (3) The protocol core is sans-IO: it takes bytes and `Instant`s and returns actions, so every
+procedure and timer is tested deterministically; only `onwai-pfcp-udp` owns sockets and tasks. (4) Mandatory presence is a type-level fact where the interface makes it so; the rest is reported as findings.
+
+## Using it (planned API; none of this exists before the step named)
+
+The snippets show the shape the plan commits to; they are replaced by the real, compiled examples in `crates/*/examples/` and verified identical (step 15).
+
+*Decode a datagram (steps 2-8):*
+```rust
+let msg = pfcp_msg::Message::decode(&datagram, Interface::N4)?;     // findings: wrong version, bad length, missing mandatory IE, ...
+match msg.body {
+    Body::SessionEstablishmentRequest(req) => { /* req.create_pdr, req.create_far, req.cp_f_seid ... */ }
+    Body::Unknown(raw) => { /* kept byte-identical */ }
+    _ => {}
+}
+```
+
+*Build a request (steps 3-8, 11):*
+```rust
+let req = SessionEstablishmentRequest::new(node_id, cp_f_seid)
+    .create_pdr(CreatePdr::new(PdrId(1), Precedence(255), Pdi::new(SourceInterface::Access)))
+    .create_far(CreateFar::new(FarId(1), ApplyAction::FORW));
+let bytes = Message::request(Seid(0), seq, req).encode();
+```
+
+*Run a control-plane and a user-plane endpoint (step 12):*
+```rust
+// SMF side
+let ep = PfcpEndpoint::bind("0.0.0.0:8805".parse()?, Role::ControlPlane, Config::default()).await?;
+let upf = ep.associate("192.0.2.10:8805".parse()?).await?;            // Association Setup, then heartbeats
+let rsp = upf.request(session_establishment_request).await?;           // retransmits per T1/N1, resolves on the response
+// UPF side
+while let Some(ev) = ep_up.next_event().await {
+    match ev { Event::Request(req, responder) => responder.respond(handle(req)), Event::PeerRestarted(p) => { /* drop its sessions */ } , _ => {} }
+}
+```
+
+*Choose a reference point:* decode and validate with `Interface::Sxa | Sxb | Sxc | N4 | N4mb`; a node that serves several (SGW+PGW, SMF+PGW-C) holds one `Interface` per association.
+
+## Error handling
+
+Clause 7.6 of the specification is followed: a header with an unsupported version yields a *Version Not Supported* response, an invalid length or unknown message type is dropped or answered as the
+clause says, a missing mandatory IE is reported with Cause 66 and the offending IE, a malformed IE with Cause 68. **Permanent limits** (documented, not bugs): conditional presence rules ("this IE shall be present if ...")
+and logical errors need session state, so only mandatory presence, malformed length/flags and interface applicability are checked; your application reports the rest.
+
+## Timers and defaults
+
+T1, N1 and the heartbeat interval are implementation-specific in TS 29.244 §6.4 and §6.2.2; they are configuration with these defaults, marked **verify** against TS 23.007 (downloaded, not yet read for
+this): T1 = 3 s, N1 = 5, heartbeat every 30 s, path failure after 5 missed.
+
+## Where the rules come from
+
+TS 29.244 v20.1.0 (local); related documents and their status are in [`docs/specs.md`](docs/specs.md). The ASN.1-free nature of PFCP means there is no foreign oracle in the repo by default; step 13 adds
+hand-built vectors from the spec's figures, an independent PFCP implementation as oracle (Python, regenerate-only), and real captures supplied by the user.
+
+## Building and testing
+
+```sh
+export PATH=$HOME/.cargo/bin:$PATH
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
+cargo xtask check          # from step 7: generated code is up to date
+```
+Rust 1.100.0 (pinned in `rust-toolchain.toml`). Tests need only loopback networking. The spec Word document is needed only to regenerate `specs/model/` (step 1).
+
+## Limits and risks
+
+- About 406 IE types is large. The order of the steps keeps the library round-tripping throughout via raw TLVs, and every leaf IE is checked against its own clause.
+- Conditional presence and state-dependent errors are out of reach of a stateless codec (see Error handling).
+- No packet-capture oracle exists on this host yet (`tshark` is not installed; installing needs sudo, so you would run `apt install tshark`). Real 4G CUPS and 5G N4 captures from your lab are the best check of step 13.
+
+## Implementation checklist (one commit per step; tick as they land)
+
+- [x] **0. Bootstrap**: specs downloaded (TS 23.007, 23.527, 23.003, 38.415, 29.571, 29.212, 29.213, 23.401, nine RFCs), workspace, toolchain, CI, deny, LICENSE/NOTICE, `docs/specs.md`, this README, `CLAUDE.md`.
+- [ ] **1. Spec model extraction**: `tools/extract_29244_model.py` turns the docx into `specs/model/*.json` (IE type table 8.1.2-1, message type table 7.3-1, every message and grouped-IE table with presence, multiplicity, instance and Sxa/Sxb/Sxc/N4/N4mb marks). Checks: 25 messages, 406 defined IE types, every table row resolves to a known IE type; hashes pinned in `codegen/spec-source.toml`; test `tests/spec_model.rs`.
+- [ ] **2. `pfcp-wire`**: reader/writer, header (node and session forms), length rules, 24-bit sequence number, bundling, `RawIe`, vendor-specific IE, `IeError`; truncated and overlong input tests.
+- [ ] **3. Leaf IEs A, identity/node/association/session**: Cause (all values), Node ID, Recovery Time Stamp, F-SEID, F-TEID, UP/CP Function Features (typed bitsets, every Rel-20 bit), Offending IE, Node Report Type, Alternative SMF IP, SMF Set ID, Session Set, Load/Overload Control info, Sequence Number, Metric, Timer, Failed Rule ID, ...
+- [ ] **4. Leaf IEs B, packet detection**: PDR ID, Precedence, Source Interface, Network Instance, SDF Filter, Application ID, UE IP Address (IPv4/IPv6/prefix delegation/CHOOSE), Ethernet filters and MAC address IEs, QFI, Framed-Route/Routing/IPv6-Route, Outer Header Removal, TSC/TSN IEs, C-TAG/S-TAG, 5G VN group IEs.
+- [ ] **5. Leaf IEs C, forwarding and QoS**: Apply Action, Destination Interface, Outer Header Creation, Forwarding Policy, Header Enrichment, Transport Level Marking, Redirect Information, Proxying, Gate Status, MBR/GBR, Packet Rate and Status, QER Correlation ID, RQI, Averaging Window, PPI, Paging Policy Indicator, DL buffering IEs, ATSSS (MPTCP, steering functionality and mode, thresholds), Reflected QoS.
+- [ ] **6. Leaf IEs D, usage and reporting**: Measurement Method/Period/Information, Volume/Time/Event thresholds and quotas, Reporting Triggers (all bits), Usage Report Trigger, Volume/Duration Measurement, Time of First/Last Packet, Usage Information, Inactivity Detection Time, Linked URR, Monitoring Time, subsequent thresholds, Application Detection Information, PFD Contents, Downlink Data Report items, Error Indication info, QoS Monitoring and report, MBS, XR/PDU-set, SCONE, abnormal-traffic IEs. After steps 3-6 every defined IE type has a codec or a documented reason (`docs/ie-coverage.md`, generated and checked).
+- [ ] **7. Generator**: `cargo xtask gen` turns the model into `pfcp-msg` (messages, grouped IEs, `Interface` tables, `IeType`/`MessageType` enums, IE dispatch); `cargo xtask check` fails on stale output; generated `round_trip_by_name` tests (every message and grouped IE fully populated, encode, decode, compare, re-encode byte-identical).
+- [ ] **8. Message layer and clause 7.6**: `Message::decode/encode(Interface)`, Version Not Supported, mandatory-IE checks, comprehension rules, unknown IEs kept at any depth, per-interface validation; encode order policy (spec table order) documented.
+- [ ] **9. Procedures A, node**: Heartbeat, Association Setup/Update/Release (CP- and UP-initiated), Version Not Supported, Node Report, Session Set Deletion/Modification, PFD Management, Recovery Time Stamp restart detection; simulated-clock tests.
+- [ ] **10. Procedures B, reliability and load**: request queue (T1/N1, identical retransmission bytes, duplicate request and response handling, MP bundling), Load Control, Overload Control with throttling and message prioritization.
+- [ ] **11. Session procedures and 4G/5G builders**: header SEID rules, request/response matching for the session messages, `profile::eps` and `profile::fivegs` with whole-message examples (4G attach on Sxa, SGW/PGW session, 5G PDU session establishment with PDR/FAR/QER/URR, UL CL, modification, release with usage report, DL data notification, ATSSS and MBS spot checks).
+- [ ] **12. `onwai-pfcp-udp`**: endpoint, peers, heartbeat tasks, timeouts; loopback tests (association, session lifecycle, retransmission with dropped datagrams, restart detection, IPv6 when available); `smf_sim`/`upf_sim` and `sgwc_sim`/`sgwu_sim` wired into CI.
+- [ ] **13. Verification against independent sources**: hand-built vectors from the spec figures, an independent oracle (Python PFCP implementation, regenerate-only), real lab captures from the user, a `decode_capture` example and `tools/extract_pcap_pfcp.py`; Wireshark's dissector if `tshark` gets installed.
+- [ ] **14. Hardening**: fuzz targets (`decode_message`, `decode_ie`, `roundtrip`; clean run), cargo-deny, property tests for header and flag combinations, docs build with `-D warnings`.
+- [ ] **15. Housekeeping**: CHANGELOG, CONTRIBUTING, crate metadata, README examples verified identical to `examples/`, docs finished. Not pushed until you ask.

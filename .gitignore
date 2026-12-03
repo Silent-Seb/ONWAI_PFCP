@@ -1,0 +1,24 @@
+/target
+**/*.rs.bk
+.idea/
+.vscode/
+*.swp
+*.pcap
+*.pcapng
+# scratch output of `cargo xtask gen --out` / `check`
+/.xtask-tmp/
+# the 3GPP spec (docx) is NOT vendored; the model extracted from it is (specs/model, see codegen/spec-source.toml)
+/specs/*
+!/specs/model/
+
+# cargo-fuzz (see fuzz/README.md)
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/Cargo.lock
+
+# private raw captures stay local; only cleared ones go to testdata/captures with an explicit `git add -f`
+/captures/
+
+# Python bytecode of the tools
+__pycache__/
