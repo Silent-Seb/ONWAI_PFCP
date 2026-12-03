@@ -1,0 +1,104 @@
+use core::fmt;
+
+use pfcp_ie::{Cause, IeError};
+
+/// A problem that makes a message or grouped IE unusable: a mandatory IE is missing or malformed. `parent` names the message or
+/// grouped IE that was being read and `ie_type` is the IE type of the offender (the "Offending IE" of the response, clause 7.6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MsgError {
+    pub parent: &'static str,
+    pub ie_type: u16,
+    pub kind: MsgErrorKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MsgErrorKind {
+    /// A mandatory IE (clause 7.6.6) is absent.
+    MissingMandatory,
+    /// A mandatory IE (or the whole grouped content) could not be decoded or encoded.
+    Malformed(IeError),
+}
+
+impl MsgError {
+    pub fn missing(parent: &'static str, ie_type: u16) -> Self {
+        MsgError {
+            parent,
+            ie_type,
+            kind: MsgErrorKind::MissingMandatory,
+        }
+    }
+
+    pub fn malformed(parent: &'static str, ie_type: u16, e: impl Into<IeError>) -> Self {
+        MsgError {
+            parent,
+            ie_type,
+            kind: MsgErrorKind::Malformed(e.into()),
+        }
+    }
+
+    /// The Cause the clause 7.6 response to a request with this error carries: "Mandatory IE missing" (66), "Invalid length" (68) or
+    /// "Mandatory IE incorrect" (69).
+    pub fn cause(&self) -> Cause {
+        match &self.kind {
+            MsgErrorKind::MissingMandatory => Cause::MANDATORY_IE_MISSING,
+            MsgErrorKind::Malformed(e) if e.is_length_error() => Cause::INVALID_LENGTH,
+            MsgErrorKind::Malformed(_) => Cause::MANDATORY_IE_INCORRECT,
+        }
+    }
+}
+
+impl fmt::Display for MsgError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.kind {
+            MsgErrorKind::MissingMandatory => write!(
+                f,
+                "{}: mandatory IE type {} missing",
+                self.parent, self.ie_type
+            ),
+            MsgErrorKind::Malformed(e) => {
+                write!(f, "{}: IE type {}: {e}", self.parent, self.ie_type)
+            }
+        }
+    }
+}
+
+impl std::error::Error for MsgError {}
+
+/// What was noticed about an IE that did not stop the decoding (clauses 7.6.8 to 7.6.10). The IE itself is kept in the `extra` list of
+/// its parent, byte-identical, so nothing is lost.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FindingKind {
+    /// An optional or conditional IE could not be decoded: it is treated as absent (clause 7.6.8).
+    Malformed(IeError),
+    /// The IE type occurs again where repetition is not specified: only the first is used (clause 7.6.10).
+    Repeated,
+    /// The IE type is not one this message or grouped IE defines: unknown, or known but unexpected here (clauses 7.6.1, 7.6.9).
+    NotDefinedHere,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    pub parent: &'static str,
+    pub ie_type: u16,
+    pub kind: FindingKind,
+}
+
+/// Collects the [`Finding`]s of one decoding.
+#[derive(Debug, Default, Clone)]
+pub struct Ctx {
+    pub findings: Vec<Finding>,
+}
+
+impl Ctx {
+    pub fn new() -> Self {
+        Ctx::default()
+    }
+
+    pub(crate) fn note(&mut self, parent: &'static str, ie_type: u16, kind: FindingKind) {
+        self.findings.push(Finding {
+            parent,
+            ie_type,
+            kind,
+        });
+    }
+}

@@ -25,3 +25,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   L2TP authentication have documented **verify** points.
 - **Step 6, `pfcp-ie` (usage, monitoring, XR, MBS, media):** the last 103 leaf IEs; 284 in total, every non-grouped IE type of Table 8.1.2-1.
   `pfcp_ie::roundtrip_value` and a property test over all codecs (no panic, normalisation is idempotent); secret-bearing IEs redact `Debug`.
+- **Step 7, generator and `pfcp-msg`:** `cargo xtask gen | check` generates 25 message structs, 121 grouped-IE structs, `Body`, `MessageType`/`IeType`,
+  field tables with per-interface applicability and `docs/ie-coverage.md` from `specs/model`; decode sorts IEs into fields and keeps what it does not use
+  (`extra`, `Finding`s), a missing or malformed plain field is a `MsgError` naming the offending IE. `pfcp_ie::sample_value` and `strict_value` for tests.

@@ -13,13 +13,15 @@ Rust library for PFCP (TS 29.244 Rel-20 v20.1.0): the control-plane / user-plane
   git-ignored `/specs-text/` or the session scratchpad; never commit extracted spec text. `specs/model/*.json` (structure tables only) is the
   one committed extract; never edit it by hand (`tools/extract_29244_model.py`, hashes pinned in `codegen/spec-source.toml`).
   Rules from documents that are not local are marked **verify** in code docs and in the README.
-- Generated code (`crates/pfcp-msg/src/generated/`, `@generated`) is never edited by hand: change the generator or the model, run
-  `cargo xtask gen`, commit both; `cargo xtask check` must pass.
+- Generated code (`crates/pfcp-msg/src/generated/` and `docs/ie-coverage.md`, `@generated`) is never edited by hand: change the generator
+  (`crates/xtask`) or the model, run `cargo xtask gen`, commit both; `cargo xtask check` must pass (it is also a test and a CI step). The
+  hand-written core of `pfcp-msg` is `error.rs`, `group.rs` (`Slots`, `Member`, `Grouped`) and `interface.rs`. A new leaf IE in `pfcp-ie` needs
+  to be added to the `registry!` list in `crates/pfcp-ie/src/lib.rs` (the generator reads the Rust type names from it).
 - Leaf IEs (`crates/pfcp-ie`) are hand-written: each has a doc comment quoting the clause and Table/Figure, a round-trip test, and at least
   one vector that does not come from our own encoder. Reserved/spare bits: set to 0 on encode, ignored on decode (clause 8.1.1), but a
   re-encode of a decoded IE keeps what the spec says must be kept. Extension octets after the defined ones are tolerated on decode.
-- Every new leaf IE is added to `IMPLEMENTED` and `roundtrip_value` in `crates/pfcp-ie/src/lib.rs` (both are regenerated from the `impl Ie for` list;
-  the property test in `tests/model.rs` fails if one is forgotten) (`tests/model.rs` then checks its type value and name against
+- Every new leaf IE is added to the `registry!` list in `crates/pfcp-ie/src/lib.rs` (it feeds `IMPLEMENTED`, `RUST_TYPE_NAMES`, `roundtrip_value`,
+  `strict_value`; the tests in `tests/model.rs` fail if one is forgotten) (`tests/model.rs` then checks its type value and name against
   Table 8.1.2-1) and gets a hand-vector test whose bytes are written from the clause's figure, not produced by the encoder.
 - An IE or message we cannot decode must not be lost: it is kept as a raw TLV (`RawIe`) and re-encoded byte-identical.
 - Presence (M/C/O), multiplicity and per-interface applicability come from the model, never from memory. Only mandatory presence, malformed

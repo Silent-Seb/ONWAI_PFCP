@@ -157,3 +157,23 @@ fn every_codec_survives_arbitrary_bytes_and_normalises_idempotently() {
     );
     assert!(roundtrip_value(0x7ff0, &[1]).is_none());
 }
+
+/// Every leaf IE has a sample value (`sample_value`) that is valid and stable; the generated message tests build their inputs from them.
+#[test]
+fn every_leaf_ie_has_a_valid_sample() {
+    let mut none = vec![];
+    for &(ty, name) in IMPLEMENTED {
+        match sample_value(ty) {
+            None => none.push(format!("{ty} {name}")),
+            Some(v) => {
+                assert_eq!(
+                    strict_value(ty, &v).as_ref(),
+                    Some(&v),
+                    "{name}: the sample is not a fixed point"
+                );
+                assert_eq!(sample_value(ty), Some(v), "{name}: not deterministic");
+            }
+        }
+    }
+    assert!(none.is_empty(), "no sample found for: {none:?}");
+}

@@ -8,9 +8,12 @@ authors.workspace = true
 publish.workspace = true
 description = "Repository tasks: `cargo xtask gen | check` (step 7 of the README checklist)"
 
+[dependencies]
+serde_json = "1"
+pfcp-ie = { path = "../pfcp-ie" }
+
 [lints]
 workspace = true
 
 [dev-dependencies]
 sha2 = "0.10"
-serde_json = "1"

@@ -1,0 +1,16 @@
+[package]
+name = "pfcp-msg"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "PFCP (3GPP TS 29.244) messages and grouped information elements, generated from the specification tables"
+
+[dependencies]
+pfcp-wire = { path = "../pfcp-wire" }
+pfcp-ie = { path = "../pfcp-ie" }
+
+[lints]
+workspace = true
