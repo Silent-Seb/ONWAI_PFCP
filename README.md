@@ -4,7 +4,7 @@ A Rust library for **PFCP, the Packet Forwarding Control Protocol**: the interfa
 **4G EPC with CUPS** (Sxa SGW-C↔SGW-U, Sxb PGW-C↔PGW-U, Sxc TDF-C↔TDF-U) and of the **5G core** (N4 SMF↔UPF, N4mb for multicast/broadcast),
 written from **3GPP TS 29.244 Rel-20 v20.1.0**. One codec serves all of them; the interface is a runtime profile.
 
-> **Status: steps 0-7 of 15 are done** (repository, specs, plan, the spec model extracted from TS 29.244, the `pfcp-wire` crate, and all 284 leaf IEs in `pfcp-ie`, and the generated `pfcp-msg`: 25 message structs and 121 grouped-IE structs). Nothing below the "Using it" heading exists yet: the API shown there is the
+> **Status: steps 0-8 of 15 are done** (repository, specs, plan, the spec model extracted from TS 29.244, the `pfcp-wire` crate, and all 284 leaf IEs in `pfcp-ie`, and the generated `pfcp-msg`: 25 message structs and 121 grouped-IE structs). Nothing below the "Using it" heading exists yet: the API shown there is the
 > **planned** API the checklist commits to, and it is marked as such. The checklist at the end is kept ticked.
 > Rules taken from specifications that are not in the local folder are marked **verify**; see [`docs/specs.md`](docs/specs.md).
 
@@ -65,7 +65,7 @@ ONWAI_PFCP/
   crates/
     pfcp-wire/         (done) Reader/Writer, header, TLV, sequence numbers, RawIe, vendor-specific IEs, bundling
     pfcp-ie/           (done, steps 3-6) hand-written leaf IEs, 284 of them
-    pfcp-msg/          (step 7 done) GENERATED messages and grouped IEs, Body enum, Interface, findings; step 8 adds Message and validation
+    pfcp-msg/          (steps 7-8 done) GENERATED messages and grouped IEs, Body enum, Interface; Message, receive(), validation
     onwai-pfcp/        facade + sans-IO node logic + profile::{eps, fivegs}
     onwai-pfcp-udp/    tokio UDP endpoint, examples
     xtask/             cargo xtask gen | check (the generator)
@@ -79,41 +79,44 @@ IE type and message type tables) and emits the Rust types; the roughly 280 leaf 
 is kept as a raw TLV and re-encoded byte-identical, so the library round-trips at every step of the plan. (3) The protocol core is sans-IO: it takes bytes and `Instant`s and returns actions, so every
 procedure and timer is tested deterministically; only `onwai-pfcp-udp` owns sockets and tasks. (4) Mandatory presence is a type-level fact where the interface makes it so; the rest is reported as findings.
 
-## Using it (planned API; none of this exists before the step named)
+## Using it
 
-The snippets show the shape the plan commits to; they are replaced by the real, compiled examples in `crates/*/examples/` and verified identical (step 15).
+The code below is [`crates/pfcp-msg/examples/n4_session_establishment.rs`](crates/pfcp-msg/examples/n4_session_establishment.rs) (CI runs it); the
+transport and the node procedures of steps 9 to 12 are not written yet.
 
-*Decode a datagram (steps 2-8):*
+*Build and send a request (SMF side, N4):*
 ```rust
-let msg = pfcp_msg::Message::decode(&datagram, Interface::N4)?;     // findings: wrong version, bad length, missing mandatory IE, ...
-match msg.body {
-    Body::SessionEstablishmentRequest(req) => { /* req.create_pdr, req.create_far, req.cp_f_seid ... */ }
-    Body::Unknown(raw) => { /* kept byte-identical */ }
-    _ => {}
+let mut req = SessionEstablishmentRequest::new(smf_node_id, cp_f_seid);
+let mut pdr = CreatePdr::new(PdrId(1), Pdi::new(SourceInterface::ACCESS));
+pdr.precedence = Some(Precedence(255));
+req.create_pdr.push(pdr);
+req.create_far.push(CreateFar::new(FarId(1), ApplyAction::new().with(ApplyAction::FORW)));
+let msg = Message::session(Seid(0), SeqNo::new(1)?, Body::SessionEstablishmentRequest(req));
+let datagram = msg.encode_for(Interface::N4)?;      // refuses what N4 does not define or requires
+```
+
+*Receive a datagram (UPF side) and apply clause 7.6:*
+```rust
+for received in receive(&datagram, Interface::N4) {
+    match received {
+        Received::Delivered(d) => match &d.message.body {          // d.findings: what to log
+            Body::SessionEstablishmentRequest(r) => { /* r.create_pdr, r.create_far, r.node_id ... */ }
+            _ => {}
+        },
+        Received::BadRequest(bad) => {                              // Cause 66/67/68/69 + Offending IE
+            if let Some(Ok(reply)) = bad.response(my_node_id_and_other_plain_ies, peer_seid) { send(reply.encode()?); }
+        }
+        Received::VersionNotSupported { seq: Some(s), .. } => send(Message::version_not_supported(s).encode()?),
+        Received::BadResponse(b) => { /* stop retransmitting the request with b.header.seq */ }
+        _ => {}                                                     // Discarded, RejectedResponse
+    }
 }
 ```
 
-*Build a request (steps 3-8, 11):*
-```rust
-let req = SessionEstablishmentRequest::new(node_id, cp_f_seid)
-    .create_pdr(CreatePdr::new(PdrId(1), Precedence(255), Pdi::new(SourceInterface::Access)))
-    .create_far(CreateFar::new(FarId(1), ApplyAction::FORW));
-let bytes = Message::request(Seid(0), seq, req).encode();
-```
+*4G or 5G:* the same types serve both; pass `Interface::Sxa`, `Sxb`, `Sxc`, `N4` or `N4mb` to `receive`, `encode_for` and `check`. A node that
+serves several (an SMF+PGW-C) keeps one `Interface` per association.
 
-*Run a control-plane and a user-plane endpoint (step 12):*
-```rust
-// SMF side
-let ep = PfcpEndpoint::bind("0.0.0.0:8805".parse()?, Role::ControlPlane, Config::default()).await?;
-let upf = ep.associate("192.0.2.10:8805".parse()?).await?;            // Association Setup, then heartbeats
-let rsp = upf.request(session_establishment_request).await?;           // retransmits per T1/N1, resolves on the response
-// UPF side
-while let Some(ev) = ep_up.next_event().await {
-    match ev { Event::Request(req, responder) => responder.respond(handle(req)), Event::PeerRestarted(p) => { /* drop its sessions */ } , _ => {} }
-}
-```
-
-*Choose a reference point:* decode and validate with `Interface::Sxa | Sxb | Sxc | N4 | N4mb`; a node that serves several (SGW+PGW, SMF+PGW-C) holds one `Interface` per association.
+*Vendor-specific and unknown IEs* are `RawIe`s in the `extra` list of the message or grouped IE they arrived in, and are written back unchanged.
 
 ## Error handling
 
@@ -159,7 +162,7 @@ Rust 1.100.0 (pinned in `rust-toolchain.toml`). Tests need only loopback network
 - [x] **5. Leaf IEs C, forwarding and QoS** (`pfcp-ie`, 89 more IE types, 181 in total): **forwarding:** Apply Action (with the clause's one-primary-action rules checked on encode), Outer Header Creation (description bits with the TEID/address/port/tag fields checked against them, incl. N19/N6 indications and Low Layer SSM), Redirect Information, Forwarding Policy, Header Enrichment, Proxying, Packet Replication and Detection Carry-On, IP Address and Port Number Replacement, DNS Query/Response Filter, Mapped N6 IP Address, N6 Routing Information, On-path N6 Connection Information, Packet Inspection functionality, the ten Header Handling IEs, Data Network Access Identifier; **QoS:** Gate Status, MBR / GBR (40-bit kbps), QER Correlation ID, Transport Level Marking (+ Indications), Packet Rate and Packet Rate Status, DL Flow Level Marking, RQI, Averaging Window, Paging Policy Indicator, QER Control Indications, QER Indications, PDU Set Importance (+ N6-unmarked), DSCP to PPI Mapping, and the abnormal-traffic IEs (Mitigation Actions, Node Level Rule ID, Abnormal Traffic Pattern ID); **buffering:** Downlink Data Service Information, notification delay, DL Buffering Duration / Suggested Packet Count, Suggested Buffering Packets Count, DL Data Packets Size, MT-EDT / MT-SDT control, Extended DL Buffering Notification Policy, Data Status; **ATSSS:** Steering Functionality / Mode / Mode Indicator, Weight, Priority, MPTCP and MPQUIC control and address information, ATSSS-LL control and information, PMF control and address, Link-Specific Multipath IP Address, Multipath Applicable Indication, Thresholds, Access Availability (requested and reported), Transport Mode; **L2TP:** User Authentication, LNS Address, Tunnel Preference, Calling / Called Number, Session Indications, DNS and NBNS server addresses, Maximum Receive Unit, Tunnel Password; **session level:** RAT Type, RDS configuration, S-NSSAI, HPLMN S-NSSAI, NF Instance ID. Three spots where the clause is ambiguous are marked **verify** in the rustdoc and decoded tolerantly: the Port-only form of Redirect Information, the flag octets of IP Address and Port Number Replacement ("5 to 6"), and the width of the L2TP Proxy Authen ID. 15 hand-vector tests in `tests/step5.rs`.
 - [x] **6. Leaf IEs D, usage, reporting, monitoring and the rest** (`pfcp-ie`, 103 more IE types: **284 leaf IEs, every non-grouped IE type of Table 8.1.2-1**; type 381 "Can be used" is a placeholder row and gets no codec). **Usage:** Volume/Time/Event thresholds and quotas and their subsequent forms, Monitoring Time, Inactivity Detection Time, Reporting Triggers and Usage Report Trigger (all bits of octets 5 to 7), Report Type, Measurement Method / Period / Information, Volume and Duration Measurement, Time of First/Last Packet, Start/End Time, Quota Holding / Validity Time, Dropped DL Traffic Threshold, Linked and Aggregated URR ID, Usage Information, UR-SEQN, Time Quota Mechanism, User Plane Inactivity Timer, Multiplier, Query URR Reference, Additional Usage Reports Information, Number of Reports, Validity Timer, PFD contents (incl. the nested additional lists), Flow Information, APN/DNN, Trace Information (with a `Plmn` helper), Event Notification URI, Notification Correlation ID, Reporting Flags. **Monitoring:** QoS monitoring (delays, report trigger, requested monitoring, frequency, thresholds, minimum wait time, measurement, reporting thresholds and suggestion), N6 delay measurement (protocols, information, endpoint address and port, failure, control ID, reporting type) with the STAMP/OWAMP/TWAMP security IEs (keys print redacted), UE Level Measurements Configuration. **XR / MBS / media:** traffic parameter threshold, DL/UL periodicity, N6 jitter, MBS session identifier, multicast transport information (typed address octets), N4mb flags, RTP media IEs, MoQ IEs, SCONE Throughput Advice, SMF Change Reason and the opaque containers (Metadata, TL-Container, URI, Binding Indication). **Checks:** 10 hand-vector tests in `tests/step6.rs`; `tests/model.rs` now also proves that *every defined non-grouped IE type has a codec*, and a registry-wide property test feeds 400 pseudo-random values to each of the 284 codecs through `pfcp_ie::roundtrip_value`: no panic, and decode-then-encode is a fixed point. The generated `docs/ie-coverage.md` (leaf and grouped) arrives with step 7.
 - [x] **7. Generator**: `cargo xtask gen` turns `specs/model/` into `crates/pfcp-msg/src/generated/` (about 17 000 lines, committed) and `docs/ie-coverage.md`; `cargo xtask check` (also a test and a CI step) fails if a committed file differs from what the generator makes today. What is generated: one struct per message (25, including the header-only Version Not Supported Response) and per grouped IE (121 types from 123 tables; the two IE types defined by two tables, Session Report and Direct Reporting Information, are merged), a `Body` enum over all messages, `MessageType` and `IeType` constants with names, `MESSAGES` / `GROUPED` tables of `FieldSpec` (IE type, presence, repeatable, per-interface applicability), and `roundtrip_group` / `roundtrip_message` entry points. **Field rules:** a plain value if the row is mandatory on **every** interface and not repeatable (56 fields), `Vec` if the IE may repeat (the specification has no multiplicity column; the Condition/Comment text is read for "several IEs..."), `Option` otherwise: 116 mandatory rows are `Option` because they are not applicable on all five reference points (e.g. Precedence on Sxa), so `FieldSpec` carries the truth per interface and step 8 validates against it. Rows of the same IE type in one table (the FQ-CSID of five node types, the two F-TEIDs of Created PDR) become one `Vec` field. **Decoding** (`Grouped::decode_ies`) sorts the IEs into fields in any order; a missing or malformed *plain* field is a `MsgError` that names the offending IE and maps to Cause 66, 68 or 69; everything else is a `Finding` (malformed optional IE treated as absent, repeated IE, IE not defined here) and the IE is **kept** in `extra`, so relaying loses nothing. **Encoding** writes the table order, then `extra`. Tests (`crates/pfcp-msg/tests/generated.rs`) build every message and grouped IE fully populated from `pfcp_ie::sample_value`, decode, encode and compare octet for octet, and cover missing, unknown, repeated and malformed IEs and typed construction.
-- [ ] **8. Message layer and clause 7.6**: `Message::decode/encode(Interface)`, Version Not Supported, mandatory-IE checks, comprehension rules, unknown IEs kept at any depth, per-interface validation; encode order policy (spec table order) documented.
+- [x] **8. Message layer and clause 7.6** (`pfcp-msg`): `Message { header, body }` with `node()` / `session()` constructors, `encode()` (header length computed, SEID flag must fit the type, table order, `extra` last), `encode_for(Interface)` (refuses a message the interface does not have, mandatory IEs of that interface missing, IEs the tables do not define for it), `encode_bundle`, `Message::version_not_supported`. **`receive(buf, interface) -> Vec<Received>`** applies clause 7.6 to a UDP payload, one outcome per message (bundled messages are independent, clause 6.5): `Delivered` (message, `findings`, `notes`, the exact `raw` octets), `BadRequest` (Cause 66 / 67 / 68 / 69 and the Offending IE; `BadRequest::response(own_ies, seid)` builds the response, `None` for the Heartbeat Request which clause 7.6 exempts), `BadResponse` (stop retransmitting, tell the application), `RejectedResponse` (a response with a rejecting Cause that, as clause 7.2.3.2 allows, lacks the other mandatory IEs: kept raw), `VersionNotSupported { version, seq }`, `Discarded` (too short, unknown message type, message not defined on this interface). **Interface validation** (`check_message_ies`, `Check`): mandatory IEs are checked per reference point at any depth, on the raw IE list, so an IE that is mandatory on N4 and absent on Sxa (Precedence in Create PDR) is required on N4 only; a mandatory part of a conditional grouped IE that is present gives Cause 67, not 66. Tests (`tests/message.rs`, 17) include every message type fully populated going through `receive` and `encode` byte-identical on every interface, and 3000 damaged or random datagrams (no panic). Runnable example: `cargo run -p pfcp-msg --example n4_session_establishment`. **Not checked** (needs state or the peer's role): conditional presence, message direction, association state. IEs not defined for the interface are reported in `findings`, not removed.
 - [ ] **9. Procedures A, node**: Heartbeat, Association Setup/Update/Release (CP- and UP-initiated), Version Not Supported, Node Report, Session Set Deletion/Modification, PFD Management, Recovery Time Stamp restart detection; simulated-clock tests.
 - [ ] **10. Procedures B, reliability and load**: request queue (T1/N1, identical retransmission bytes, duplicate request and response handling, MP bundling), Load Control, Overload Control with throttling and message prioritization.
 - [ ] **11. Session procedures and 4G/5G builders**: header SEID rules, request/response matching for the session messages, `profile::eps` and `profile::fivegs` with whole-message examples (4G attach on Sxa, SGW/PGW session, 5G PDU session establishment with PDR/FAR/QER/URR, UL CL, modification, release with usage report, DL data notification, ATSSS and MBS spot checks).

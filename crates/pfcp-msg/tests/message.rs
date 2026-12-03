@@ -1,0 +1,585 @@
+//! Step 8 tests: the message layer and clause 7.6. The datagrams are written octet by octet from the figures of clauses 7.2 and 8.2.
+
+use pfcp_ie::*;
+use pfcp_msg::*;
+use pfcp_wire::{RawIe, Seid, SeqNo};
+
+fn hex(s: &str) -> Vec<u8> {
+    s.split_whitespace()
+        .map(|b| u8::from_str_radix(b, 16).unwrap())
+        .collect()
+}
+
+fn seq(n: u32) -> SeqNo {
+    SeqNo::new(n).unwrap()
+}
+
+const HB_REQ: &str = "20 01 00 0c 00 00 01 00  00 60 00 04 e8 89 7c 30";
+const NODE_ID: &str = "00 3c 00 05 00 c0 00 02 01";
+const RECOVERY: &str = "00 60 00 04 e8 89 7c 30";
+
+fn as_req(ies: &str) -> Vec<u8> {
+    // Association Setup Request, sequence number 7
+    let body = hex(ies);
+    let mut v = vec![0x20, 0x05, 0, (4 + body.len()) as u8, 0, 0, 7, 0];
+    v.extend(body);
+    v
+}
+
+fn only(mut v: Vec<Received>) -> Received {
+    assert_eq!(v.len(), 1, "{v:?}");
+    v.remove(0)
+}
+
+fn delivered(r: Received) -> Delivered {
+    match r {
+        Received::Delivered(d) => *d,
+        other => panic!("not delivered: {other:?}"),
+    }
+}
+
+fn node_id() -> NodeId {
+    NodeId::Ipv4("192.0.2.1".parse().unwrap())
+}
+
+#[test]
+fn a_heartbeat_request_is_delivered_and_encodes_back_to_the_same_octets() {
+    let buf = hex(HB_REQ);
+    let d = delivered(only(receive(&buf, Interface::N4)));
+    assert_eq!(d.raw, buf);
+    assert!(d.findings.is_empty() && d.notes.is_empty());
+    assert!(d.message.is_request() && !d.message.is_session_related());
+    let Body::HeartbeatRequest(req) = &d.message.body else {
+        panic!("{:?}", d.message.body)
+    };
+    assert_eq!(req.recovery_time_stamp.0, NtpTimestamp(0xe889_7c30));
+    assert_eq!(d.message.encode().unwrap(), buf);
+    assert_eq!(d.message.header.seq, seq(1));
+}
+
+#[test]
+fn an_association_setup_request_decodes_with_typed_fields() {
+    let buf = as_req(&format!("{NODE_ID} {RECOVERY}"));
+    for i in Interface::ALL {
+        let d = delivered(only(receive(&buf, i)));
+        let Body::AssociationSetupRequest(req) = &d.message.body else {
+            panic!()
+        };
+        assert_eq!(req.node_id, node_id());
+        assert_eq!(d.message.encode().unwrap(), buf);
+    }
+}
+
+#[test]
+fn an_unsupported_version_is_answered_with_the_version_not_supported_response() {
+    let r = only(receive(&hex("40 01 00 04 12 34 56 00"), Interface::N4));
+    let Received::VersionNotSupported { version, seq: s } = r else {
+        panic!("{r:?}")
+    };
+    assert_eq!((version, s), (2, Some(seq(0x123456))));
+    // the response: the header only, our version (1), the sequence number of the message it answers (clause 7.4.4.7)
+    assert_eq!(
+        Message::version_not_supported(s.unwrap()).encode().unwrap(),
+        hex("20 0b 00 04 12 34 56 00")
+    );
+}
+
+#[test]
+fn unknown_unexpected_and_short_messages_are_dropped() {
+    assert_eq!(
+        only(receive(&hex("20 c8 00 04 00 00 01 00"), Interface::N4)),
+        Received::Discarded(Discard::UnknownMessageType(200))
+    );
+    // PFD Management (type 3) does not exist on Sxa (Table 7.3-1)
+    let pfd = hex("20 03 00 04 00 00 01 00");
+    assert_eq!(
+        only(receive(&pfd, Interface::Sxa)),
+        Received::Discarded(Discard::NotOnInterface(3))
+    );
+    assert!(matches!(
+        only(receive(&pfd, Interface::N4)),
+        Received::Delivered(_)
+    ));
+    assert_eq!(
+        only(receive(&hex("20 01 00"), Interface::N4)),
+        Received::Discarded(Discard::TooShort)
+    );
+    assert_eq!(
+        only(receive(&[], Interface::N4)),
+        Received::Discarded(Discard::TooShort)
+    );
+}
+
+#[test]
+fn a_missing_mandatory_ie_is_answered_with_cause_66_and_the_offending_ie() {
+    let buf = as_req(RECOVERY); // no Node ID
+    let Received::BadRequest(b) = only(receive(&buf, Interface::N4)) else {
+        panic!()
+    };
+    assert_eq!(
+        (b.cause, b.offending_ie, b.respond),
+        (Cause::MANDATORY_IE_MISSING, Some(60), true)
+    );
+    assert_eq!(b.header.seq, seq(7));
+    // the response: type 6, same sequence number; it needs the IEs of a response that the rejection does not replace
+    let own = vec![
+        node_id().to_raw().unwrap(),
+        RecoveryTimeStamp(NtpTimestamp(1)).to_raw().unwrap(),
+    ];
+    let resp = b.response(own, None).expect("a response is due").unwrap();
+    assert_eq!(
+        (resp.message_type(), resp.header.seq, resp.header.seid),
+        (6, seq(7), None)
+    );
+    assert_eq!(resp.cause(), Some(Cause::MANDATORY_IE_MISSING));
+    let bytes = resp.encode().unwrap();
+    let back = delivered(only(receive(&bytes, Interface::N4)));
+    assert_eq!(back.message, resp);
+    // without the plain fields of the response type it cannot be built
+    assert!(b.response(vec![], None).unwrap().is_err());
+}
+
+#[test]
+fn an_ie_that_is_longer_than_the_message_is_cause_68() {
+    // Node ID announces 9 octets and only 2 are left
+    let buf = as_req("00 3c 00 09 00 c0");
+    let Received::BadRequest(b) = only(receive(&buf, Interface::N4)) else {
+        panic!()
+    };
+    assert_eq!((b.cause, b.offending_ie), (Cause::INVALID_LENGTH, Some(60)));
+    // a mandatory IE of the wrong size: Recovery Time Stamp of 3 octets
+    let buf = as_req(&format!("{NODE_ID} 00 60 00 03 e8 89 7c"));
+    let Received::BadRequest(b) = only(receive(&buf, Interface::N4)) else {
+        panic!()
+    };
+    assert_eq!((b.cause, b.offending_ie), (Cause::INVALID_LENGTH, Some(96)));
+    // a mandatory IE with a value that is not allowed: Node ID of a spare type
+    let buf = as_req(&format!("00 3c 00 05 07 c0 00 02 01 {RECOVERY}"));
+    let Received::BadRequest(b) = only(receive(&buf, Interface::N4)) else {
+        panic!()
+    };
+    assert_eq!(
+        (b.cause, b.offending_ie),
+        (Cause::MANDATORY_IE_INCORRECT, Some(60))
+    );
+}
+
+#[test]
+fn the_heartbeat_request_gets_no_error_response() {
+    let Received::BadRequest(b) = only(receive(&hex("20 01 00 04 00 00 01 00"), Interface::N4))
+    else {
+        panic!()
+    };
+    assert_eq!((b.cause, b.respond), (Cause::MANDATORY_IE_MISSING, false));
+    assert!(b.response(vec![], None).is_none());
+}
+
+#[test]
+fn a_datagram_length_that_disagrees_with_the_header_is_cause_68() {
+    let ok = as_req(&format!("{NODE_ID} {RECOVERY}"));
+    // an octet too many (clause 7.6.3)
+    let mut long = ok.clone();
+    long.push(0);
+    let Received::BadRequest(b) = only(receive(&long, Interface::N4)) else {
+        panic!()
+    };
+    assert_eq!(
+        (b.cause, b.offending_ie, b.header.seq),
+        (Cause::INVALID_LENGTH, None, seq(7))
+    );
+    // an octet too few: the header can still be read, so the request can be answered
+    let short = &ok[..ok.len() - 1];
+    let Received::BadRequest(b) = only(receive(short, Interface::N4)) else {
+        panic!()
+    };
+    assert_eq!(
+        (b.cause, b.header.message_type, b.header.seq),
+        (Cause::INVALID_LENGTH, 5, seq(7))
+    );
+    // the same problem in a response is not answered: stop retransmitting
+    let mut resp = hex("20 06 00 0c 00 00 07 00 00 13 00 01 01");
+    resp.truncate(12);
+    let r = only(receive(&resp, Interface::N4));
+    assert!(
+        matches!(
+            r,
+            Received::BadResponse(BadResponse {
+                cause: Cause::INVALID_LENGTH,
+                ..
+            })
+        ),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn a_response_that_cannot_be_used_stops_the_retransmissions() {
+    // Association Setup Response with a Cause of length 0 (and no Node ID)
+    let r = only(receive(
+        &hex("20 06 00 08 00 00 09 00 00 13 00 00"),
+        Interface::N4,
+    ));
+    let Received::BadResponse(b) = r else {
+        panic!("{r:?}")
+    };
+    assert_eq!(b.header.seq, seq(9));
+    // accepted but without the Recovery Time Stamp: mandatory IE missing
+    let accepted = format!("{NODE_ID} 00 13 00 01 01");
+    let mut v = hex("20 06 00 12 00 00 09 00");
+    v.extend(hex(&accepted));
+    let Received::BadResponse(b) = only(receive(&v, Interface::N4)) else {
+        panic!()
+    };
+    assert_eq!(
+        (b.cause, b.offending_ie),
+        (Cause::MANDATORY_IE_MISSING, Some(96))
+    );
+    // a rejection may leave the rest out (clause 7.2.3.2): kept raw
+    let rejected = format!("{NODE_ID} 00 13 00 01 40");
+    let mut v = hex("20 06 00 12 00 00 09 00");
+    v.extend(hex(&rejected));
+    let Received::RejectedResponse(r) = only(receive(&v, Interface::N4)) else {
+        panic!()
+    };
+    assert_eq!((r.cause, r.header.seq, r.ies.len()), (Cause(64), seq(9), 2));
+    assert_eq!(r.raw, v);
+}
+
+#[test]
+fn unknown_and_repeated_ies_are_kept_and_reported() {
+    let mut buf = hex("20 01 00 14 00 00 01 00  00 60 00 04 e8 89 7c 30  7f f0 00 04 de ad be ef");
+    let d = delivered(only(receive(&buf, Interface::N4)));
+    assert_eq!(d.findings.len(), 1);
+    assert_eq!(
+        (d.findings[0].ie_type, &d.findings[0].kind),
+        (0x7ff0, &FindingKind::NotDefinedHere)
+    );
+    assert_eq!(
+        d.message.encode().unwrap(),
+        buf,
+        "the unknown IE is written back"
+    );
+    // the Recovery Time Stamp twice: the first counts
+    buf = hex("20 01 00 14 00 00 01 00  00 60 00 04 00 00 00 01  00 60 00 04 00 00 00 02");
+    let d = delivered(only(receive(&buf, Interface::N4)));
+    let Body::HeartbeatRequest(req) = &d.message.body else {
+        panic!()
+    };
+    assert_eq!(req.recovery_time_stamp.0, NtpTimestamp(1));
+    assert_eq!(d.findings[0].kind, FindingKind::Repeated);
+}
+
+#[test]
+fn the_seid_flag_must_fit_the_message_type() {
+    // a Heartbeat Request with a SEID (S = 1): usable, but noted
+    let buf = hex("21 01 00 14 00 00 00 00 00 00 00 00  00 00 01 00  00 60 00 04 e8 89 7c 30");
+    let d = delivered(only(receive(&buf, Interface::N4)));
+    assert_eq!(d.notes, vec![Note::SeidFlag { expected: false }]);
+    // ... and it cannot be sent that way
+    assert!(d.message.encode().is_err());
+    // a session message without SEID cannot either
+    let m = Message {
+        header: pfcp_wire::Header::node(54, seq(1)),
+        body: Body::SessionDeletionRequest(SessionDeletionRequest::new()),
+    };
+    assert!(m.encode().is_err());
+}
+
+#[test]
+fn bundled_messages_are_handled_one_by_one() {
+    let m1 = Message::session(
+        Seid(0x11),
+        seq(1),
+        Body::SessionDeletionRequest(SessionDeletionRequest::new()),
+    );
+    let mut del2 = SessionDeletionRequest::new();
+    del2.extra
+        .push(RawIe::vendor(0x8000, 0x1234, vec![1, 2, 3]).unwrap());
+    let m2 = Message::session(Seid(0x22), seq(2), Body::SessionDeletionRequest(del2));
+    let buf = encode_bundle(&[m1.clone(), m2.clone()]).unwrap();
+    assert_eq!(buf[0] & 0x04, 0x04, "FO on the first message");
+    assert_eq!(buf[16] & 0x04, 0, "no FO on the last one");
+    assert_eq!(buf.len(), 16 + 16 + 9);
+    let out = receive(&buf, Interface::N4);
+    assert_eq!(out.len(), 2);
+    assert_eq!(
+        delivered(out[0].clone()).message,
+        Message {
+            header: pfcp_wire::Header {
+                follow_on: true,
+                ..m1.header
+            },
+            body: m1.body.clone()
+        }
+    );
+    assert_eq!(delivered(out[1].clone()).message, m2);
+    // the second one is cut short: the first is still delivered, the second answered as a bad request
+    let out = receive(&buf[..buf.len() - 2], Interface::N4);
+    assert_eq!(out.len(), 2);
+    assert!(matches!(out[0], Received::Delivered(_)));
+    let Received::BadRequest(b) = &out[1] else {
+        panic!("{:?}", out[1])
+    };
+    assert_eq!((b.cause, b.header.seq), (Cause::INVALID_LENGTH, seq(2)));
+    // node related messages are not bundled
+    let hb = Message::node(
+        seq(3),
+        Body::HeartbeatRequest(HeartbeatRequest::new(RecoveryTimeStamp(NtpTimestamp(1)))),
+    );
+    assert!(encode_bundle(&[hb]).is_err());
+}
+
+fn minimal_session_establishment() -> SessionEstablishmentRequest {
+    let mut req = SessionEstablishmentRequest::new(
+        node_id(),
+        Fseid {
+            seid: Seid(0xabc),
+            ipv4: Some("192.0.2.1".parse().unwrap()),
+            ipv6: None,
+        },
+    );
+    req.create_pdr
+        .push(CreatePdr::new(PdrId(1), Pdi::new(SourceInterface::ACCESS)));
+    req.create_far.push(CreateFar::new(
+        FarId(1),
+        ApplyAction::new().with(ApplyAction::FORW),
+    ));
+    req
+}
+
+#[test]
+fn mandatory_ies_are_checked_for_the_interface_they_arrive_on() {
+    let msg = |req| Message::session(Seid(0), seq(5), Body::SessionEstablishmentRequest(req));
+    let m = msg(minimal_session_establishment());
+    // Precedence is mandatory in Create PDR on Sxb, Sxc, N4 and N4mb, and not applicable on Sxa
+    let n4 = m.check(Interface::N4).unwrap();
+    assert!(
+        n4.missing.contains(&Missing {
+            ie_type: 29,
+            cause: Cause::MANDATORY_IE_MISSING
+        }),
+        "{n4:?}"
+    );
+    assert!(
+        m.check(Interface::Sxa)
+            .unwrap()
+            .missing
+            .iter()
+            .all(|x| x.ie_type != 29)
+    );
+    // on the wire, a receiver on N4 rejects it
+    let bytes = m.encode().unwrap();
+    let Received::BadRequest(b) = only(receive(&bytes, Interface::N4)) else {
+        panic!()
+    };
+    assert_eq!(
+        (b.cause, b.offending_ie),
+        (Cause::MANDATORY_IE_MISSING, Some(29))
+    );
+    assert!(matches!(
+        only(receive(&bytes, Interface::Sxa)),
+        Received::Delivered(_)
+    ));
+    // with the Precedence it passes on N4 ...
+    let mut req = minimal_session_establishment();
+    req.create_pdr[0].precedence = Some(Precedence(100));
+    let m = msg(req);
+    let n4 = m.check(Interface::N4).unwrap();
+    assert!(n4.missing.is_empty(), "{n4:?}");
+    assert!(m.encode_for(Interface::N4).is_ok());
+    // ... and on Sxa the same IE is one that the table does not define: reported, and refused when sending
+    let sxa = m.check(Interface::Sxa).unwrap();
+    assert!(
+        sxa.findings
+            .iter()
+            .any(|f| f.ie_type == 29 && f.kind == FindingKind::NotOnThisInterface(Interface::Sxa)),
+        "{sxa:?}"
+    );
+    assert!(matches!(
+        m.encode_for(Interface::Sxa),
+        Err(SendError::NotApplicable(_))
+    ));
+    let d = delivered(only(receive(&m.encode().unwrap(), Interface::Sxa)));
+    assert!(
+        d.findings
+            .iter()
+            .any(|f| f.kind == FindingKind::NotOnThisInterface(Interface::Sxa))
+    );
+}
+
+#[test]
+fn a_mandatory_part_of_a_conditional_ie_is_conditional() {
+    // an Update FAR (conditional in the Session Modification Request) without its mandatory FAR ID: Cause 67
+    let far = RawIe::new(10, vec![]).unwrap();
+    let c = check_message_ies(52, &[far], Interface::N4);
+    assert!(
+        c.missing.contains(&Missing {
+            ie_type: 108,
+            cause: Cause::CONDITIONAL_IE_MISSING
+        }),
+        "{c:?}"
+    );
+}
+
+#[test]
+fn sending_what_an_interface_does_not_have_is_refused() {
+    let pfd = Message::node(
+        seq(1),
+        Body::PfdManagementRequest(PfdManagementRequest::new()),
+    );
+    assert!(matches!(
+        pfd.encode_for(Interface::Sxa),
+        Err(SendError::NotOnInterface {
+            message_type: 3,
+            interface: Interface::Sxa
+        })
+    ));
+    assert!(pfd.encode_for(Interface::N4).is_ok());
+    let m = Message::session(
+        Seid(0),
+        seq(1),
+        Body::SessionEstablishmentRequest(minimal_session_establishment()),
+    );
+    assert!(matches!(
+        m.encode_for(Interface::N4),
+        Err(SendError::Missing(_))
+    ));
+}
+
+// ---- the whole pipeline over every message type ----
+
+fn sample_ie(f: &FieldSpec) -> RawIe {
+    if f.grouped {
+        let spec = GROUPED.iter().find(|g| g.ie_type == f.ie_type).unwrap();
+        let mut w = pfcp_wire::Writer::new();
+        for fld in spec.fields {
+            for _ in 0..if fld.multi { 2 } else { 1 } {
+                sample_ie(fld).encode(&mut w).unwrap();
+            }
+        }
+        RawIe::new(f.ie_type, w.into_vec()).unwrap()
+    } else {
+        RawIe::new(f.ie_type, sample_value(f.ie_type).unwrap()).unwrap()
+    }
+}
+
+/// A fully populated datagram of every message type, header included.
+fn every_message() -> Vec<(u8, &'static str, Vec<u8>)> {
+    MESSAGES
+        .iter()
+        .map(|m| {
+            let mut body = pfcp_wire::Writer::new();
+            for f in m.fields {
+                for _ in 0..if f.multi { 2 } else { 1 } {
+                    sample_ie(f).encode(&mut body).unwrap();
+                }
+            }
+            let h = if is_session_related(m.message_type) {
+                pfcp_wire::Header::session(
+                    m.message_type,
+                    Seid(0x0102_0304_0506_0708),
+                    seq(0x00ab_cdef),
+                )
+            } else {
+                pfcp_wire::Header::node(m.message_type, seq(0x00ab_cdef))
+            };
+            let mut out = pfcp_wire::Writer::new();
+            h.encode(body.len(), &mut out).unwrap();
+            out.put_bytes(body.as_slice());
+            (m.message_type, m.name, out.into_vec())
+        })
+        .collect()
+}
+
+#[test]
+fn every_message_type_goes_through_receive_and_encode_unchanged() {
+    for (t, name, bytes) in every_message() {
+        for i in Interface::ALL {
+            let r = only(receive(&bytes, i));
+            if !MessageType(t).applies(i) {
+                assert_eq!(
+                    r,
+                    Received::Discarded(Discard::NotOnInterface(t)),
+                    "{name} on {}",
+                    i.name()
+                );
+                continue;
+            }
+            let d = match r {
+                Received::Delivered(d) => *d,
+                other => panic!("{name} on {}: {other:?}", i.name()),
+            };
+            assert_eq!(d.raw, bytes);
+            assert!(d.notes.is_empty(), "{name}: {:?}", d.notes);
+            assert_eq!(
+                d.message.encode().unwrap(),
+                bytes,
+                "{name} on {}: not byte-identical",
+                i.name()
+            );
+            assert!(
+                d.findings
+                    .iter()
+                    .all(|f| matches!(f.kind, FindingKind::NotOnThisInterface(_))),
+                "{name}: {:?}",
+                d.findings
+            );
+        }
+    }
+}
+
+/// A small deterministic generator (xorshift).
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+}
+
+#[test]
+fn receive_survives_damaged_and_random_datagrams() {
+    let mut rng = Rng(0x1234_5678_9abc_def1);
+    let mut classes = std::collections::HashSet::new();
+    let good = every_message();
+    for round in 0..3000 {
+        let mut buf = if round % 3 == 0 {
+            // random octets, sometimes with a plausible first octet
+            let n = (rng.next() % 120) as usize;
+            let mut b: Vec<u8> = (0..n).map(|_| rng.next() as u8).collect();
+            if let (Some(f), true) = (b.first_mut(), rng.next().is_multiple_of(2)) {
+                *f = 0x20 | (*f & 0x07);
+            }
+            b
+        } else {
+            good[(rng.next() as usize) % good.len()].2.clone()
+        };
+        if round % 3 == 1 && !buf.is_empty() {
+            let n = 1 + rng.next() % 4;
+            for _ in 0..n {
+                let i = (rng.next() as usize) % buf.len();
+                buf[i] ^= 1 << (rng.next() % 8);
+            }
+        } else if round % 3 == 2 && !buf.is_empty() {
+            buf.truncate((rng.next() as usize) % buf.len());
+        }
+        for i in Interface::ALL {
+            for r in receive(&buf, i) {
+                classes.insert(std::mem::discriminant(&r));
+                if let Received::Delivered(d) = &r {
+                    // whatever was delivered can be encoded again (it may differ in IE order or spare bits, but must not fail or panic)
+                    let _ = d.message.encode();
+                    let _ = d.message.check(i);
+                }
+            }
+        }
+    }
+    assert!(
+        classes.len() >= 5,
+        "the damage should reach many outcomes, got {}",
+        classes.len()
+    );
+}

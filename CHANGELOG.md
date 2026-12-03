@@ -28,3 +28,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 7, generator and `pfcp-msg`:** `cargo xtask gen | check` generates 25 message structs, 121 grouped-IE structs, `Body`, `MessageType`/`IeType`,
   field tables with per-interface applicability and `docs/ie-coverage.md` from `specs/model`; decode sorts IEs into fields and keeps what it does not use
   (`extra`, `Finding`s), a missing or malformed plain field is a `MsgError` naming the offending IE. `pfcp_ie::sample_value` and `strict_value` for tests.
+- **Step 8, message layer:** `Message`, `receive()` (clause 7.6 for a datagram: version, length, unknown and unexpected messages, missing and malformed IEs,
+  bundling), `BadRequest::response`, per-interface validation of mandatory IEs (`check_message_ies`, `Message::encode_for`), `Header::decode_prefix` in
+  `pfcp-wire`, and the `n4_session_establishment` example.

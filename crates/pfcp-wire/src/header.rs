@@ -151,6 +151,21 @@ impl Header {
     /// Decode the header at the start of `buf` and return it with the **total length of the message** (header included), as the
     /// Length field states it. `buf` may be longer (bundled messages follow); it must not be shorter.
     pub fn decode(buf: &[u8]) -> Result<(Header, usize), WireError> {
+        let (header, declared) = Self::decode_prefix(buf)?;
+        let total = 4 + declared;
+        if total > buf.len() {
+            return Err(WireError::LengthMismatch {
+                declared: total,
+                actual: buf.len(),
+            });
+        }
+        Ok((header, total))
+    }
+
+    /// Decode the header fields (version, flags, message type, SEID, sequence number) and return them with the Length field's value,
+    /// **without** checking it against the data that follows. A receiver uses this to answer a request whose length is wrong: the
+    /// answer needs the message type and the sequence number (clause 7.6.3).
+    pub fn decode_prefix(buf: &[u8]) -> Result<(Header, usize), WireError> {
         if buf.len() < 4 {
             return Err(WireError::TooShortForHeader {
                 available: buf.len(),
@@ -180,13 +195,6 @@ impl Header {
                 minimum: header_len - 4,
             });
         }
-        let total = 4 + declared;
-        if total > buf.len() {
-            return Err(WireError::LengthMismatch {
-                declared: total,
-                actual: buf.len(),
-            });
-        }
         let mut r = Reader::new(&buf[..header_len]);
         r.skip(4)?;
         let seid = if s { Some(Seid(r.u64()?)) } else { None };
@@ -201,7 +209,7 @@ impl Header {
                 priority,
                 follow_on: fo,
             },
-            total,
+            declared,
         ))
     }
 

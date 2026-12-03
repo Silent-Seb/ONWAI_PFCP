@@ -29,6 +29,8 @@ jobs:
       - run: cargo test --workspace --all-features
       - name: generated code is up to date with specs/model
         run: cargo xtask check
+      - name: Examples run
+        run: cargo run -q -p pfcp-msg --example n4_session_establishment
       - name: API documentation builds without warnings (broken links fail)
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 

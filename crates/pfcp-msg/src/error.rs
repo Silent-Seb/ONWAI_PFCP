@@ -74,6 +74,9 @@ pub enum FindingKind {
     Repeated,
     /// The IE type is not one this message or grouped IE defines: unknown, or known but unexpected here (clauses 7.6.1, 7.6.9).
     NotDefinedHere,
+    /// The IE is defined for this message or grouped IE but not on the reference point it arrived on (the "Appl." columns). It is
+    /// reported, not removed: the typed field holds it.
+    NotOnThisInterface(crate::Interface),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

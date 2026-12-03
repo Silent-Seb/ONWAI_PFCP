@@ -12,12 +12,18 @@
 //!   [`MsgError`] that names the offending IE (clause 7.6.6, 7.6.7). Encoding writes the IEs in the order of the specification's table.
 //! * [`Body`] is one value of any message type; [`MessageType`] and [`IeType`] name the numbers.
 //!
-//! The header, bundling, per-interface validation and the full decode of a datagram are step 8 (`Message`).
+//! **Step 8, the message layer:** [`Message`] is a header and a [`Body`]; [`receive`] takes a UDP payload apart per clause 7.6 (version,
+//! length, unknown/unexpected message, missing or malformed IEs, bundling) and returns one [`Received`] per message; [`BadRequest`] builds
+//! the error response; [`Message::encode_for`] refuses what an interface does not define; [`check_message_ies`] validates IEs against
+//! the per-interface tables.
 
 mod error;
 mod generated;
 mod group;
 mod interface;
+mod message;
+mod receive;
+mod validate;
 
 pub use error::{Ctx, Finding, FindingKind, MsgError, MsgErrorKind};
 pub use generated::*;
@@ -25,5 +31,8 @@ pub use group::{
     FieldSpec, Grouped, Member, Presence, Slots, decode_group, encode_group, encode_raw, roundtrip,
 };
 pub use interface::Interface;
+pub use message::{BadRequest, Message, SendError, encode_bundle, is_request, is_session_related};
 pub use pfcp_ie as ie;
 pub use pfcp_wire as wire;
+pub use receive::{BadResponse, Delivered, Discard, Note, Received, RejectedResponse, receive};
+pub use validate::{Check, Missing, check_message_ies};
