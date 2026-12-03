@@ -9,3 +9,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 0, bootstrap:** Cargo workspace (edition 2024, `unsafe` forbidden, clippy `all`), pinned toolchain 1.100.0, `cargo xtask` alias
   (stub), CI (fmt, clippy, tests, rustdoc, cargo-deny), README with the plan and the checklist, `docs/specs.md`. Specifications downloaded
   into the local spec folder: TS 23.007, 23.527, 23.003, 38.415, 29.571, 29.212, 29.213, 23.401 and RFC 768/791/1035/2474/4656/5357/5905/8200/8762.
+- **Step 1, spec model:** `tools/extract_29244_model.py` extracts the structure tables of TS 29.244 v20.1.0 into `specs/model/` (25 message types,
+  406 defined IE types, 147 message / grouped-IE tables, 918 rows, per-interface applicability, resolved IE type per row); SHA-256 of the
+  inputs and outputs pinned in `codegen/spec-source.toml` and checked by `crates/xtask/tests/spec_model.rs`.

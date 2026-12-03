@@ -4,7 +4,7 @@ A Rust library for **PFCP, the Packet Forwarding Control Protocol**: the interfa
 **4G EPC with CUPS** (Sxa SGW-C↔SGW-U, Sxb PGW-C↔PGW-U, Sxc TDF-C↔TDF-U) and of the **5G core** (N4 SMF↔UPF, N4mb for multicast/broadcast),
 written from **3GPP TS 29.244 Rel-20 v20.1.0**. One codec serves all of them; the interface is a runtime profile.
 
-> **Status: step 0 of 15 is done** (repository, specs and plan). Nothing below the "Using it" heading exists yet: the API shown there is the
+> **Status: steps 0-1 of 15 are done** (repository, specs, plan; the spec model extracted from TS 29.244). Nothing below the "Using it" heading exists yet: the API shown there is the
 > **planned** API the checklist commits to, and it is marked as such. The checklist at the end is kept ticked.
 > Rules taken from specifications that are not in the local folder are marked **verify**; see [`docs/specs.md`](docs/specs.md).
 
@@ -19,7 +19,7 @@ an SMF, UPF, SGW-C/U, PGW-C/U, TDF or into a test tool, and you keep ownership o
 |---|---|---|
 | **Wire** | PFCP header (node and session forms, SEID, 24-bit sequence number, MP/FO flags), TLV reader/writer, vendor-specific IEs, raw/unknown IE preservation, message bundling | TS 29.244 §7.1, 7.2, 8.1 |
 | **IEs** | the leaf IEs, hand-written: Cause, Node ID, F-SEID, F-TEID, UE IP Address, SDF Filter, Outer Header Creation, Apply Action, Volume/Time thresholds and quotas, Usage Report triggers, ATSSS, QoS monitoring, MBS, TSC/TSN, XR/PDU-set, ... | §8.2 |
-| **Messages** | all 25 message types and every grouped IE (about 114), generated from the spec tables with presence (M/C/O), multiplicity and per-interface applicability | §7.3-7.5 |
+| **Messages** | all 25 message types and every grouped IE (123 tables), generated from the spec tables with presence (M/C/O), multiplicity and per-interface applicability | §7.3-7.5 |
 | **Error handling** | version-not-supported, invalid length, unknown message, missing mandatory IE, malformed IE, IE not applicable on this interface, with the Cause the spec asks for | §7.6 |
 | **Procedures** | sans-IO node logic: association setup/update/release, heartbeat and restart detection (Recovery Time Stamp), node report, session set deletion/modification, PFD management, reliable delivery (T1/N1), load and overload control with throttling | §6.2-6.5, §5.8, Annex A |
 | **Session plumbing** | session establishment/modification/deletion/report: header SEID rules, request/response matching; builders for 4G (EBI, bearer-based) and 5G (PDU session, QFI) message content | §6.3, §5.x |
@@ -75,7 +75,7 @@ ONWAI_PFCP/
 ```
 
 **Design in four rules.** (1) The generator reads the *regular* tables of the specification (which IEs a message or grouped IE carries, M/C/O, repeatable or not, per-interface X marks, the
-IE type and message type tables) and emits the Rust types; the roughly 290 leaf IEs with octet/bit layouts are written by hand because their tables vary too much to parse. (2) Anything not decoded
+IE type and message type tables) and emits the Rust types; the roughly 280 leaf IEs (406 defined types minus 123 grouped ones) with octet/bit layouts are written by hand because their tables vary too much to parse. (2) Anything not decoded
 is kept as a raw TLV and re-encoded byte-identical, so the library round-trips at every step of the plan. (3) The protocol core is sans-IO: it takes bytes and `Instant`s and returns actions, so every
 procedure and timer is tested deterministically; only `onwai-pfcp-udp` owns sockets and tasks. (4) Mandatory presence is a type-level fact where the interface makes it so; the rest is reported as findings.
 
@@ -152,7 +152,7 @@ Rust 1.100.0 (pinned in `rust-toolchain.toml`). Tests need only loopback network
 ## Implementation checklist (one commit per step; tick as they land)
 
 - [x] **0. Bootstrap**: specs downloaded (TS 23.007, 23.527, 23.003, 38.415, 29.571, 29.212, 29.213, 23.401, nine RFCs), workspace, toolchain, CI, deny, LICENSE/NOTICE, `docs/specs.md`, this README, `CLAUDE.md`.
-- [ ] **1. Spec model extraction**: `tools/extract_29244_model.py` turns the docx into `specs/model/*.json` (IE type table 8.1.2-1, message type table 7.3-1, every message and grouped-IE table with presence, multiplicity, instance and Sxa/Sxb/Sxc/N4/N4mb marks). Checks: 25 messages, 406 defined IE types, every table row resolves to a known IE type; hashes pinned in `codegen/spec-source.toml`; test `tests/spec_model.rs`.
+- [x] **1. Spec model extraction**: `tools/extract_29244_model.py` (stdlib only, `python3 -I`) turns the docx into `specs/model/*.json`: Table 7.3-1 (25 messages), Table 8.1.2-1 (409 IE type values, 406 defined) and the 147 message and grouped-IE tables (24 message tables, 123 grouped IE tables, 918 rows) with presence M/C/O, a multiplicity flag, the resolved IE type of each row and the Sxa/Sxb/Sxc/N4/N4mb marks. It fails unless every row resolves to exactly one IE type, every message (except 11, which has no IEs) has its table and every IE type that points at a table has one. Hashes pinned in `codegen/spec-source.toml`; `crates/xtask/tests/spec_model.rs` checks them and the invariants. Details and the spec's own typos that the tool works around: [`docs/spec-model.md`](docs/spec-model.md).
 - [ ] **2. `pfcp-wire`**: reader/writer, header (node and session forms), length rules, 24-bit sequence number, bundling, `RawIe`, vendor-specific IE, `IeError`; truncated and overlong input tests.
 - [ ] **3. Leaf IEs A, identity/node/association/session**: Cause (all values), Node ID, Recovery Time Stamp, F-SEID, F-TEID, UP/CP Function Features (typed bitsets, every Rel-20 bit), Offending IE, Node Report Type, Alternative SMF IP, SMF Set ID, Session Set, Load/Overload Control info, Sequence Number, Metric, Timer, Failed Rule ID, ...
 - [ ] **4. Leaf IEs B, packet detection**: PDR ID, Precedence, Source Interface, Network Instance, SDF Filter, Application ID, UE IP Address (IPv4/IPv6/prefix delegation/CHOOSE), Ethernet filters and MAC address IEs, QFI, Framed-Route/Routing/IPv6-Route, Outer Header Removal, TSC/TSN IEs, C-TAG/S-TAG, 5G VN group IEs.

@@ -10,3 +10,7 @@ description = "Repository tasks: `cargo xtask gen | check` (step 7 of the README
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+sha2 = "0.10"
+serde_json = "1"

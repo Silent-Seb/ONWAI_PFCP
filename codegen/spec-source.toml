@@ -1,0 +1,15 @@
+# Pinned inputs and outputs of tools/extract_29244_model.py (rewritten by it with --toml=<this file>).
+# The Word document is not vendored: download it, check the hash, and run the tool to regenerate specs/model/.
+
+[spec]
+title = "3GPP TS 29.244, Interface between the Control Plane and the User Plane nodes; Stage 3"
+release = "Rel-20"
+version = "20.1.0"
+file = "29244-k10.docx"
+source = "https://www.3gpp.org/ftp/Specs/archive/29_series/29.244/"
+sha256 = "2f0fe3a9cf744ffb5a7f3e170f29238ddbca9a2ea5419da815def531db163ed1"
+
+[model]  # SHA-256 of the committed files in specs/model/
+"message_types.json" = "14ef044c87ee7fd29ef82a5be5c4eefdb7fd1c3916d99de65f5bc161c10eeb94"
+"ie_types.json" = "cc3854fda029aa80edacc6d17dd7a2132575ea00ba637fccd107a4bb07a82c3c"
+"tables.json" = "6e59835a8b9a6370bf18df1668ed26a780985d548c0416100723abe4d442a2a9"

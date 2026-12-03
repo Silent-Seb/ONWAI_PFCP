@@ -1,0 +1,288 @@
+[
+ {
+  "type": 0,
+  "name": "Reserved",
+  "appl": {
+   "sxa": false,
+   "sxb": false,
+   "sxc": false,
+   "n4": false,
+   "n4mb": false
+  }
+ },
+ {
+  "type": 1,
+  "name": "PFCP Heartbeat Request",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 2,
+  "name": "PFCP Heartbeat Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 3,
+  "name": "PFCP PFD Management Request",
+  "appl": {
+   "sxa": false,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": false
+  }
+ },
+ {
+  "type": 4,
+  "name": "PFCP PFD Management Response",
+  "appl": {
+   "sxa": false,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": false
+  }
+ },
+ {
+  "type": 5,
+  "name": "PFCP Association Setup Request",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 6,
+  "name": "PFCP Association Setup Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 7,
+  "name": "PFCP Association Update Request",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 8,
+  "name": "PFCP Association Update Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 9,
+  "name": "PFCP Association Release Request",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 10,
+  "name": "PFCP Association Release Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 11,
+  "name": "PFCP Version Not Supported Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 12,
+  "name": "PFCP Node Report Request",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 13,
+  "name": "PFCP Node Report Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 14,
+  "name": "PFCP Session Set Deletion Request",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": false,
+   "n4": true,
+   "n4mb": false
+  }
+ },
+ {
+  "type": 15,
+  "name": "PFCP Session Set Deletion Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": false,
+   "n4": true,
+   "n4mb": false
+  }
+ },
+ {
+  "type": 16,
+  "name": "PFCP Session Set Modification Request",
+  "appl": {
+   "sxa": false,
+   "sxb": true,
+   "sxc": false,
+   "n4": true,
+   "n4mb": false
+  }
+ },
+ {
+  "type": 17,
+  "name": "PFCP Session Set Modification Response",
+  "appl": {
+   "sxa": false,
+   "sxb": true,
+   "sxc": false,
+   "n4": true,
+   "n4mb": false
+  }
+ },
+ {
+  "type": 50,
+  "name": "PFCP Session Establishment Request",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 51,
+  "name": "PFCP Session Establishment Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 52,
+  "name": "PFCP Session Modification Request",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 53,
+  "name": "PFCP Session Modification Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 54,
+  "name": "PFCP Session Deletion Request",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 55,
+  "name": "PFCP Session Deletion Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 56,
+  "name": "PFCP Session Report Request",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ },
+ {
+  "type": 57,
+  "name": "PFCP Session Report Response",
+  "appl": {
+   "sxa": true,
+   "sxb": true,
+   "sxc": true,
+   "n4": true,
+   "n4mb": true
+  }
+ }
+]

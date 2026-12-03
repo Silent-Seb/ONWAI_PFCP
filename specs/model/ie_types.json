@@ -1,0 +1,2456 @@
+[
+ {
+  "type": 0,
+  "name": "Reserved",
+  "ref": "",
+  "fixed_octets": ""
+ },
+ {
+  "type": 1,
+  "name": "Create PDR",
+  "ref": "Extendable / Table 7.5.2.2-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 2,
+  "name": "PDI",
+  "ref": "Extendable / Table 7.5.2.2-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 3,
+  "name": "Create FAR",
+  "ref": "Extendable / Table 7.5.2.3-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 4,
+  "name": "Forwarding Parameters",
+  "ref": "Extendable / Table 7.5.2.3-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 5,
+  "name": "Duplicating Parameters",
+  "ref": "Extendable / Table 7.5.2.3-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 6,
+  "name": "Create URR",
+  "ref": "Extendable / Table 7.5.2.4-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 7,
+  "name": "Create QER",
+  "ref": "Extendable / Table 7.5.2.5-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 8,
+  "name": "Created PDR",
+  "ref": "Extendable / Table 7.5.3.2-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 9,
+  "name": "Update PDR",
+  "ref": "Extendable / Table 7.5.4.2-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 10,
+  "name": "Update FAR",
+  "ref": "Extendable / Table 7.5.4.3-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 11,
+  "name": "Update Forwarding Parameters",
+  "ref": "Extendable / Table 7.5.4.3-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 12,
+  "name": "Update BAR (PFCP Session Report Response)",
+  "ref": "Extendable / Table 7.5.9.2-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 13,
+  "name": "Update URR",
+  "ref": "Extendable / Table 7.5.4.4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 14,
+  "name": "Update QER",
+  "ref": "Extendable / Table 7.5.4.5",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 15,
+  "name": "Remove PDR",
+  "ref": "Extendable / Table 7.5.4.6",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 16,
+  "name": "Remove FAR",
+  "ref": "Extendable / Table 7.5.4.7",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 17,
+  "name": "Remove URR",
+  "ref": "Extendable / Table 7.5.4.8",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 18,
+  "name": "Remove QER",
+  "ref": "Extendable / Table 7.5.4.9",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 19,
+  "name": "Cause",
+  "ref": "Fixed / Clause 8.2.1",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 20,
+  "name": "Source Interface",
+  "ref": "Extendable / Clause 8.2.2",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 21,
+  "name": "F-TEID",
+  "ref": "Extendable / Clause 8.2.3",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 22,
+  "name": "Network Instance",
+  "ref": "Variable Length / Clause 8.2.4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 23,
+  "name": "SDF Filter",
+  "ref": "Extendable / Clause 8.2.5",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 24,
+  "name": "Application ID",
+  "ref": "Variable Length / Clause 8.2.6",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 25,
+  "name": "Gate Status",
+  "ref": "Extendable / Clause 8.2.7",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 26,
+  "name": "MBR",
+  "ref": "Extendable / Clause 8.2.8",
+  "fixed_octets": "10"
+ },
+ {
+  "type": 27,
+  "name": "GBR",
+  "ref": "Extendable / Clause 8.2.9",
+  "fixed_octets": "10"
+ },
+ {
+  "type": 28,
+  "name": "QER Correlation ID",
+  "ref": "Extendable / Clause 8.2.10",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 29,
+  "name": "Precedence",
+  "ref": "Extendable / Clause 8.2.11",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 30,
+  "name": "Transport Level Marking",
+  "ref": "Extendable / Clause 8.2.12",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 31,
+  "name": "Volume Threshold",
+  "ref": "Extendable /Clause 8.2.13",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 32,
+  "name": "Time Threshold",
+  "ref": "Extendable /Clause 8.2.14",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 33,
+  "name": "Monitoring Time",
+  "ref": "Extendable /Clause 8.2.15",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 34,
+  "name": "Subsequent Volume Threshold",
+  "ref": "Extendable /Clause 8.2.16",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 35,
+  "name": "Subsequent Time Threshold",
+  "ref": "Extendable /Clause 8.2.17",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 36,
+  "name": "Inactivity Detection Time",
+  "ref": "Extendable /Clause 8.2.18",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 37,
+  "name": "Reporting Triggers",
+  "ref": "Extendable /Clause 8.2.19",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 38,
+  "name": "Redirect Information",
+  "ref": "Extendable /Clause 8.2.20",
+  "fixed_octets": "3"
+ },
+ {
+  "type": 39,
+  "name": "Report Type",
+  "ref": "Extendable / Clause 8.2.21",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 40,
+  "name": "Offending IE",
+  "ref": "Fixed / Clause 8.2.22",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 41,
+  "name": "Forwarding Policy",
+  "ref": "Extendable / Clause 8.2.23",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 42,
+  "name": "Destination Interface",
+  "ref": "Extendable / Clause 8.2.24",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 43,
+  "name": "UP Function Features",
+  "ref": "Extendable / Clause 8.2.25",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 44,
+  "name": "Apply Action",
+  "ref": "Extendable / Clause 8.2.26",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 45,
+  "name": "Downlink Data Service Information",
+  "ref": "Extendable / Clause 8.2.27",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 46,
+  "name": "Downlink Data Notification Delay",
+  "ref": "Extendable / Clause 8.2.28",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 47,
+  "name": "DL Buffering Duration",
+  "ref": "Extendable / Clause 8.2.29",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 48,
+  "name": "DL Buffering Suggested Packet Count",
+  "ref": "Variable / Clause 8.2.30",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 49,
+  "name": "PFCPSMReq-Flags",
+  "ref": "Extendable / Clause 8.2.31",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 50,
+  "name": "PFCPSRRsp-Flags",
+  "ref": "Extendable / Clause 8.2.32",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 51,
+  "name": "Load Control Information",
+  "ref": "Extendable / Table 7.5.3.3-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 52,
+  "name": "Sequence Number",
+  "ref": "Fixed Length / Clause 8.2.33",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 53,
+  "name": "Metric",
+  "ref": "Fixed Length / Clause 8.2.34",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 54,
+  "name": "Overload Control Information",
+  "ref": "Extendable / Table 7.5.3.4-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 55,
+  "name": "Timer",
+  "ref": "Extendable / Clause 8.2 35",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 56,
+  "name": "PDR ID",
+  "ref": "Extendable / Clause 8.2 36",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 57,
+  "name": "F-SEID",
+  "ref": "Extendable / Clause 8.2 37",
+  "fixed_octets": "9"
+ },
+ {
+  "type": 58,
+  "name": "Application ID's PFDs",
+  "ref": "Extendable / Table 7.4.3.1-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 59,
+  "name": "PFD context",
+  "ref": "Extendable / Table 7.4.3.1-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 60,
+  "name": "Node ID",
+  "ref": "Extendable / Clause 8.2.38",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 61,
+  "name": "PFD contents",
+  "ref": "Extendable / Clause 8.2.39",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 62,
+  "name": "Measurement Method",
+  "ref": "Extendable / Clause 8.2.40",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 63,
+  "name": "Usage Report Trigger",
+  "ref": "Extendable / Clause 8.2.41",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 64,
+  "name": "Measurement Period",
+  "ref": "Extendable / Clause 8.2.42",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 65,
+  "name": "FQ-CSID",
+  "ref": "Extendable / Clause 8.2.43",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 66,
+  "name": "Volume Measurement",
+  "ref": "Extendable / Clause 8.2.44",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 67,
+  "name": "Duration Measurement",
+  "ref": "Extendable / Clause 8.2.45",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 68,
+  "name": "Application Detection Information",
+  "ref": "Extendable / Table 7.5.8.3-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 69,
+  "name": "Time of First Packet",
+  "ref": "Extendable / Clause 8.2.46",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 70,
+  "name": "Time of Last Packet",
+  "ref": "Extendable / Clause 8.2.47",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 71,
+  "name": "Quota Holding Time",
+  "ref": "Extendable / Clause 8.2.48",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 72,
+  "name": "Dropped DL Traffic Threshold",
+  "ref": "Extendable / Clause 8.2.49",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 73,
+  "name": "Volume Quota",
+  "ref": "Extendable / Clause 8.2.50",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 74,
+  "name": "Time Quota",
+  "ref": "Extendable / Clause 8.2.51",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 75,
+  "name": "Start Time",
+  "ref": "Extendable / Clause 8.2.52",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 76,
+  "name": "End Time",
+  "ref": "Extendable / Clause 8.2.53",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 77,
+  "name": "Query URR",
+  "ref": "Extendable / Table 7.5.4.10-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 78,
+  "name": "Usage Report (Session Modification Response)",
+  "ref": "Extendable / Table 7.5.5.2-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 79,
+  "name": "Usage Report (Session Deletion Response)",
+  "ref": "Extendable / Table 7.5.7.2-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 80,
+  "name": "Usage Report (Session Report Request)",
+  "ref": "Extendable / Table 7.5.8.3-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 81,
+  "name": "URR ID",
+  "ref": "Extendable / Clause 8.2.54",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 82,
+  "name": "Linked URR ID",
+  "ref": "Extendable / Clause 8.2.55",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 83,
+  "name": "Downlink Data Report",
+  "ref": "Extendable / Table 7.5.8.2-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 84,
+  "name": "Outer Header Creation",
+  "ref": "Extendable / Clause 8.2.56",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 85,
+  "name": "Create BAR",
+  "ref": "Extendable / Table 7.5.2.6-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 86,
+  "name": "Update BAR (Session Modification Request)",
+  "ref": "Extendable / Table 7.5.4.11-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 87,
+  "name": "Remove BAR",
+  "ref": "Extendable / Table 7.5.4.12-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 88,
+  "name": "BAR ID",
+  "ref": "Extendable / Clause 8.2.57",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 89,
+  "name": "CP Function Features",
+  "ref": "Extendable / Clause 8.2.58",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 90,
+  "name": "Usage Information",
+  "ref": "Extendable / Clause 8.2.59",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 91,
+  "name": "Application Instance ID",
+  "ref": "Variable Length / Clause 8.2.60",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 92,
+  "name": "Flow Information",
+  "ref": "Extendable / Clause 8.2.61",
+  "fixed_octets": "3"
+ },
+ {
+  "type": 93,
+  "name": "UE IP Address",
+  "ref": "Extendable / Clause 8.2.62",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 94,
+  "name": "Packet Rate",
+  "ref": "Extendable / Clause 8.2.63",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 95,
+  "name": "Outer Header Removal",
+  "ref": "Extendable / Clause 8.2.64",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 96,
+  "name": "Recovery Time Stamp",
+  "ref": "Extendable / Clause 8.2.65",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 97,
+  "name": "DL Flow Level Marking",
+  "ref": "Extendable / Clause 8.2.66",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 98,
+  "name": "Header Enrichment",
+  "ref": "Extendable / Clause 8.2.67",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 99,
+  "name": "Error Indication Report",
+  "ref": "Extendable / Table 7.5.8.4-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 100,
+  "name": "Measurement Information",
+  "ref": "Extendable / Clause 8.2.68",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 101,
+  "name": "Node Report Type",
+  "ref": "Extendable / Clause 8.2.69",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 102,
+  "name": "User Plane Path Failure Report",
+  "ref": "Extendable / Table 7.4.5.1.2-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 103,
+  "name": "Remote GTP-U Peer",
+  "ref": "Extendable / Clause 8.2.70",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 104,
+  "name": "UR-SEQN",
+  "ref": "Fixed Length / Clause 8.2.71",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 105,
+  "name": "Update Duplicating Parameters",
+  "ref": "Extendable / Table 7.5.4.3-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 106,
+  "name": "Activate Predefined Rules",
+  "ref": "Variable Length / Clause 8.2.72",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 107,
+  "name": "Deactivate Predefined Rules",
+  "ref": "Variable Length / Clause 8.2.73",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 108,
+  "name": "FAR ID",
+  "ref": "Extendable / Clause 8.2.74",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 109,
+  "name": "QER ID",
+  "ref": "Extendable / Clause 8.2.75",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 110,
+  "name": "OCI Flags",
+  "ref": "Extendable / Clause 8.2.76",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 111,
+  "name": "PFCP Association Release Request",
+  "ref": "Extendable / Clause 8.2.77",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 112,
+  "name": "Graceful Release Period",
+  "ref": "Extendable / Clause 8.2.78",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 113,
+  "name": "PDN Type",
+  "ref": "Extendable / Clause 8.2.79",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 114,
+  "name": "Failed Rule ID",
+  "ref": "Extendable / Clause 8.2.80",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 115,
+  "name": "Time Quota Mechanism",
+  "ref": "Extendable / Clause 8.2.81",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 116,
+  "name": "Reserved",
+  "ref": "",
+  "fixed_octets": ""
+ },
+ {
+  "type": 117,
+  "name": "User Plane Inactivity Timer",
+  "ref": "Extendable /Clause 8.2.83",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 118,
+  "name": "Aggregated URRs",
+  "ref": "Extendable / Table 7.5.2.4-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 119,
+  "name": "Multiplier",
+  "ref": "Fixed / Clause 8.2.84",
+  "fixed_octets": "12"
+ },
+ {
+  "type": 120,
+  "name": "Aggregated URR ID",
+  "ref": "Fixed / Clause 8.2.85",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 121,
+  "name": "Subsequent Volume Quota",
+  "ref": "Extendable / Clause 8.2.86",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 122,
+  "name": "Subsequent Time Quota",
+  "ref": "Extendable / Clause 8.2.87",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 123,
+  "name": "RQI",
+  "ref": "Extendable / Clause 8.2.88",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 124,
+  "name": "QFI",
+  "ref": "Extendable / Clause 8.2.89",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 125,
+  "name": "Query URR Reference",
+  "ref": "Extendable / Clause 8.2.90",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 126,
+  "name": "Additional Usage Reports Information",
+  "ref": "Extendable / Clause 8.2.91",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 127,
+  "name": "Create Traffic Endpoint",
+  "ref": "Extendable / Table 7.5.2.7",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 128,
+  "name": "Created Traffic Endpoint",
+  "ref": "Extendable / Table 7.5.3.5",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 129,
+  "name": "Update Traffic Endpoint",
+  "ref": "Extendable / Table 7.5.4.13",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 130,
+  "name": "Remove Traffic Endpoint",
+  "ref": "Extendable / Table 7.5.4.14",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 131,
+  "name": "Traffic Endpoint ID",
+  "ref": "Extendable / Clause 8.2.92",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 132,
+  "name": "Ethernet Packet Filter",
+  "ref": "Extendable / Table 7.5.2.2-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 133,
+  "name": "MAC address",
+  "ref": "Extendable / Clause 8.2.93",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 134,
+  "name": "C-TAG",
+  "ref": "Extendable / Clause 8.2.94",
+  "fixed_octets": "3"
+ },
+ {
+  "type": 135,
+  "name": "S-TAG",
+  "ref": "Extendable / Clause 8.2.95",
+  "fixed_octets": "3"
+ },
+ {
+  "type": 136,
+  "name": "Ethertype",
+  "ref": "Extendable / Clause 8.2.96",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 137,
+  "name": "Proxying",
+  "ref": "Extendable / Clause 8.2.97",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 138,
+  "name": "Ethernet Filter ID",
+  "ref": "Extendable / Clause 8.2.98",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 139,
+  "name": "Ethernet Filter Properties",
+  "ref": "Extendable / Clause 8.2.99",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 140,
+  "name": "Suggested Buffering Packets Count",
+  "ref": "Extendable / Clause 8.2.100",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 141,
+  "name": "User ID",
+  "ref": "Extendable / Clause 8.2.101",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 142,
+  "name": "Ethernet PDU Session Information",
+  "ref": "Extendable / Clause 8.2.102",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 143,
+  "name": "Ethernet Traffic Information",
+  "ref": "Extendable / Table 7.5.8.3-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 144,
+  "name": "MAC Addresses Detected",
+  "ref": "Extendable / Clause 8.2.103",
+  "fixed_octets": "7"
+ },
+ {
+  "type": 145,
+  "name": "MAC Addresses Removed",
+  "ref": "Extendable / Clause 8.2.104",
+  "fixed_octets": "7"
+ },
+ {
+  "type": 146,
+  "name": "Ethernet Inactivity Timer",
+  "ref": "Extendable / Clause 8.2.105",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 147,
+  "name": "Additional Monitoring Time",
+  "ref": "Extendable / Table 7.5.2.4-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 148,
+  "name": "Event Quota",
+  "ref": "Extendable / Clause 8.2.112",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 149,
+  "name": "Event Threshold",
+  "ref": "Extendable / Clause 8.2.113",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 150,
+  "name": "Subsequent Event Quota",
+  "ref": "Extendable / Clause 8.2.106",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 151,
+  "name": "Subsequent Event Threshold",
+  "ref": "Extendable / Clause 8.2.107",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 152,
+  "name": "Trace Information",
+  "ref": "Extendable / Clause 8.2.108",
+  "fixed_octets": "7"
+ },
+ {
+  "type": 153,
+  "name": "Framed-Route",
+  "ref": "Variable Length / Clause 8.2.109",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 154,
+  "name": "Framed-Routing",
+  "ref": "Fixed Length / Clause 8.2.110",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 155,
+  "name": "Framed-IPv6-Route",
+  "ref": "Variable Length / Clause 8.2.111",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 156,
+  "name": "Time Stamp",
+  "ref": "Extendable / Clause 8.2.114",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 157,
+  "name": "Averaging Window",
+  "ref": "Extendable /Clause 8.2.115",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 158,
+  "name": "Paging Policy Indicator",
+  "ref": "Extendable / Clause 8.2.116",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 159,
+  "name": "APN/DNN",
+  "ref": "Variable Length / Clause 8.2.117",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 160,
+  "name": "3GPP Interface Type",
+  "ref": "Extendable / Clause 8.2.118",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 161,
+  "name": "PFCPSRReq-Flags",
+  "ref": "Extendable / Clause 8.2.119",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 162,
+  "name": "PFCPAUReq-Flags",
+  "ref": "Extendable / Clause 8.2.120",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 163,
+  "name": "Activation Time",
+  "ref": "Extendable / Clause 8.2.121",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 164,
+  "name": "Deactivation Time",
+  "ref": "Extendable / Clause 8.2.122",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 165,
+  "name": "Create MAR",
+  "ref": "Extendable / Table 7.5.2.8-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 166,
+  "name": "3GPP Access Forwarding Action Information",
+  "ref": "Extendable / Table 7.5.2.8-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 167,
+  "name": "Non-3GPP Access Forwarding Action Information",
+  "ref": "Extendable / Table 7.5.2.8-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 168,
+  "name": "Remove MAR",
+  "ref": "Extendable / Table 7.5.4.15-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 169,
+  "name": "Update MAR",
+  "ref": "Extendable / Table 7.5.4.16-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 170,
+  "name": "MAR ID",
+  "ref": "Extendable / Clause 8.2.123",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 171,
+  "name": "Steering Functionality",
+  "ref": "Extendable / Clause 8.2.124",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 172,
+  "name": "Steering Mode",
+  "ref": "Extendable / Clause 8.2.125",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 173,
+  "name": "Weight",
+  "ref": "Fixed / Clause 8.2.126",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 174,
+  "name": "Priority",
+  "ref": "Extendable / Clause 8.2.127",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 175,
+  "name": "Update 3GPP Access Forwarding Action Information",
+  "ref": "Extendable / Table 7.5.4.16-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 176,
+  "name": "Update Non 3GPP Access Forwarding Action Information",
+  "ref": "Extendable / Table 7.5.4.16-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 177,
+  "name": "UE IP address Pool Identity",
+  "ref": "Extendable / Clause 8.2.128",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 178,
+  "name": "Alternative SMF IP Address",
+  "ref": "Extendable / Clause 8.2.129",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 179,
+  "name": "Packet Replication and Detection Carry-On Information",
+  "ref": "Extendable / Clause 8.2.130",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 180,
+  "name": "SMF Set ID",
+  "ref": "Extendable / Clause 8.2.131",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 181,
+  "name": "Quota Validity Time",
+  "ref": "Extendable / Clause 8.2.132",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 182,
+  "name": "Number of Reports",
+  "ref": "Fixed / Clause 8.2.133",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 183,
+  "name": "PFCP Session Retention Information (within PFCP Association Setup Request)",
+  "ref": "Extendable / Table 7.4.4.1-2",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 184,
+  "name": "PFCPASRsp-Flags",
+  "ref": "Extendable / Clause 8.2.134",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 185,
+  "name": "CP PFCP Entity IP Address",
+  "ref": "Extendable / Clause 8.2.135",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 186,
+  "name": "PFCPSEReq-Flags",
+  "ref": "Extendable / Clause 8.2.136",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 187,
+  "name": "User Plane Path Recovery Report",
+  "ref": "Extendable / Table 7.4.5.1.3-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 188,
+  "name": "IP Multicast Addressing Info within PFCP Session Establishment Request",
+  "ref": "Extendable / Clause 7.5.2.2-4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 189,
+  "name": "Join IP Multicast Information IE within Usage Report",
+  "ref": "Extendable / Table 7.5.8.3-4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 190,
+  "name": "Leave IP Multicast Information IE within Usage Report",
+  "ref": "Extendable / Table 7.5.8.3-5",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 191,
+  "name": "IP Multicast Address",
+  "ref": "Extendable / Clause 8.2.137",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 192,
+  "name": "Source IP Address",
+  "ref": "Extendable / Clause 8.2.138",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 193,
+  "name": "Packet Rate Status",
+  "ref": "Extendable / Clause 8.2.139",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 194,
+  "name": "Create Bridge/Router Info",
+  "ref": "Extendable / Clause 8.2.140",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 195,
+  "name": "Created Bridge/Router Info",
+  "ref": "Extendable / Table 7.5.3.6-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 196,
+  "name": "Port Number",
+  "ref": "Fixed Length / Clause 8.2.141",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 197,
+  "name": "NW-TT Port Number",
+  "ref": "Fixed Length / Clause 8.2.142",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 198,
+  "name": "5GS User Plane Node ID",
+  "ref": "Extendable / Clause 8.2.143",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 199,
+  "name": "TSC Management Information IE within PFCP Session Modification Request",
+  "ref": "Extendable / Table 7.5.4.18-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 200,
+  "name": "TSC Management Information IE within PFCP Session Modification Response",
+  "ref": "Extendable / Table 7.5.5.3-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 201,
+  "name": "TSC Management Information IE within PFCP Session Report Request",
+  "ref": "Extendable / Table 7.5.8.5-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 202,
+  "name": "Port Management Information Container",
+  "ref": "Variable Length / Clause 8.2.144",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 203,
+  "name": "Clock Drift Control Information",
+  "ref": "Extendable / Table 7.4.4.1.2-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 204,
+  "name": "Requested Clock Drift Information",
+  "ref": "Extendable / Clause 8.2.145",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 205,
+  "name": "Clock Drift Report",
+  "ref": "Extendable / Table 7.4.5.1.4-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 206,
+  "name": "Time Domain Number",
+  "ref": "Extendable / Clause 8.2.146",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 207,
+  "name": "Time Offset Threshold",
+  "ref": "Extendable / Clause 8.2.147",
+  "fixed_octets": "8"
+ },
+ {
+  "type": 208,
+  "name": "Cumulative rateRatio Threshold",
+  "ref": "Extendable / Clause 8.2.148",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 209,
+  "name": "Time Offset Measurement",
+  "ref": "Extendable / Clause 8.2.149",
+  "fixed_octets": "8"
+ },
+ {
+  "type": 210,
+  "name": "Cumulative rateRatio Measurement",
+  "ref": "Extendable / Clause 8.2.150",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 211,
+  "name": "Remove SRR",
+  "ref": "Extendable/ Table 7.5.4.19-1",
+  "fixed_octets": "Not applicable"
+ },
+ {
+  "type": 212,
+  "name": "Create SRR",
+  "ref": "Extendable/ Table 7.5.2.9-1",
+  "fixed_octets": "Not applicable"
+ },
+ {
+  "type": 213,
+  "name": "Update SRR",
+  "ref": "Extendable/ Table 7.5.4.21-1",
+  "fixed_octets": "Not applicable"
+ },
+ {
+  "type": 214,
+  "name": "Session Report",
+  "ref": "Extendable / Table 7.5.8.7-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 215,
+  "name": "SRR ID",
+  "ref": "Extendable / Clause 8.2.151",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 216,
+  "name": "Access Availability Control Information",
+  "ref": "Extendable / Table 7.5.2.9-2",
+  "fixed_octets": "Not applicable"
+ },
+ {
+  "type": 217,
+  "name": "Requested Access Availability Information",
+  "ref": "Extendable / Clause 8.2.152",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 218,
+  "name": "Access Availability Report",
+  "ref": "Extendable / Table 7.5.8.6-2",
+  "fixed_octets": "Not applicable"
+ },
+ {
+  "type": 219,
+  "name": "Access Availability Information",
+  "ref": "Extendable / Clause 8.2.153",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 220,
+  "name": "Provide ATSSS Control Information",
+  "ref": "Extendable / Table 7.5.2.10-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 221,
+  "name": "ATSSS Control Parameters",
+  "ref": "Extendable / Table 7.5.3.7-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 222,
+  "name": "MPTCP Control Information",
+  "ref": "Extendable / Clause 8.2.154",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 223,
+  "name": "ATSSS-LL Control Information",
+  "ref": "Extendable / Clause 8.2.155",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 224,
+  "name": "PMF Control Information",
+  "ref": "Extendable / Clause 8.2.156",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 225,
+  "name": "MPTCP Parameters",
+  "ref": "Extendable / Table 7.5.3.7-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 226,
+  "name": "ATSSS-LL Parameters",
+  "ref": "Extendable / Table 7.5.3.7-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 227,
+  "name": "PMF Parameters",
+  "ref": "Extendable / Table 7.5.3.7-4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 228,
+  "name": "MPTCP Address Information",
+  "ref": "Extendable / Clause 8.2.157",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 229,
+  "name": "Link-Specific Multipath IP Address",
+  "ref": "Extendable / Clause 8.2.158",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 230,
+  "name": "PMF Address Information",
+  "ref": "Extendable / Clause 8.2.159",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 231,
+  "name": "ATSSS-LL Information",
+  "ref": "Extendable / Clause 8.2.160",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 232,
+  "name": "Data Network Access Identifier",
+  "ref": "Variable Length / Clause 8.2.161",
+  "fixed_octets": "Not applicable"
+ },
+ {
+  "type": 233,
+  "name": "UE IP address Pool Information",
+  "ref": "Extendable / Table 7.4.4.1-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 234,
+  "name": "Average Packet Delay",
+  "ref": "Extendable / Clause 8.2.162",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 235,
+  "name": "Minimum Packet Delay",
+  "ref": "Extendable / Clause 8.2.163",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 236,
+  "name": "Maximum Packet Delay",
+  "ref": "Extendable / Clause 8.2.164",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 237,
+  "name": "QoS Report Trigger",
+  "ref": "Extendable / Clause 8.2.165",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 238,
+  "name": "GTP-U Path QoS Control Information",
+  "ref": "Extendable / Table 7.4.4.1.3-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 239,
+  "name": "GTP-U Path QoS Report (PFCP Node Report Request)",
+  "ref": "Extendable / Table 7.4.5.1.5-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 240,
+  "name": "QoS Information in GTP-U Path QoS Report",
+  "ref": "Extendable / Table 7.4.5.1.6-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 241,
+  "name": "GTP-U Path Interface Type",
+  "ref": "Extendable / Clause 8.2.166",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 242,
+  "name": "QoS Monitoring per QoS flow Control Information",
+  "ref": "Extendable / Table 7.5.2.9-3",
+  "fixed_octets": "Not applicable"
+ },
+ {
+  "type": 243,
+  "name": "Requested QoS Monitoring",
+  "ref": "Extendable / Clause 8.2.167",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 244,
+  "name": "Reporting Frequency",
+  "ref": "Extendable / Clause 8.2.168",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 245,
+  "name": "Packet Delay Thresholds",
+  "ref": "Extendable / Clause 8.2.169",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 246,
+  "name": "Minimum Wait Time",
+  "ref": "Extendable / Clause 8.2.170",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 247,
+  "name": "QoS Monitoring Report",
+  "ref": "Extendable / Table 7.5.8.6-3",
+  "fixed_octets": "Not applicable"
+ },
+ {
+  "type": 248,
+  "name": "QoS Monitoring Measurement",
+  "ref": "Extendable / Clause 8.2.171",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 249,
+  "name": "MT-EDT Control Information",
+  "ref": "Extendable / Clause 8.2.172",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 250,
+  "name": "DL Data Packets Size",
+  "ref": "Extendable / Clause 8.2.173",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 251,
+  "name": "QER Control Indications",
+  "ref": "Extendable / Clause 8.2.174",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 252,
+  "name": "Packet Rate Status Report",
+  "ref": "Extendable / Table 7.5.7.1-2",
+  "fixed_octets": "Not applicable"
+ },
+ {
+  "type": 253,
+  "name": "NF Instance ID",
+  "ref": "Fixed / Clause 8.2.175",
+  "fixed_octets": "16"
+ },
+ {
+  "type": 254,
+  "name": "Ethernet Context Information",
+  "ref": "Extendable / Table 7.5.4.21-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 255,
+  "name": "Redundant Transmission Parameters",
+  "ref": "Extendable / Table 7.5.2.2-5, Table 7.5.2.3-4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 256,
+  "name": "Updated PDR",
+  "ref": "Extendable / Table 7.5.5.5-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 257,
+  "name": "S-NSSAI",
+  "ref": "Fixed Length / Clause 8.2.176",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 258,
+  "name": "IP version",
+  "ref": "Extendable / Clause 8.2.177",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 259,
+  "name": "PFCPASReq-Flags",
+  "ref": "Extendable / Clause 8.2.178",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 260,
+  "name": "Data Status",
+  "ref": "Extendable / Clause 8.2.179",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 261,
+  "name": "Provide RDS configuration information",
+  "ref": "Extendable / Table 7.5.2.11-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 262,
+  "name": "RDS configuration information",
+  "ref": "Extendable / Clause 8.2.180",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 263,
+  "name": "Query Packet Rate Status IE within PFCP Session Modification Request",
+  "ref": "Extendable / Table 7.5.4.22-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 264,
+  "name": "Packet Rate Status Report IE within PFCP Session Modification Response",
+  "ref": "Extendable / Table 7.5.5.4-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 265,
+  "name": "Multipath Applicable Indication",
+  "ref": "Extendable / Clause 8.2.181",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 266,
+  "name": "User Plane Node Management Information Container",
+  "ref": "Variable Length / Clause 8.2.182",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 267,
+  "name": "UE IP Address Usage Information",
+  "ref": "Extendable / Table 7.4.4.3.1-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 268,
+  "name": "Number of UE IP Addresses",
+  "ref": "Extendable / Clause 8.2.183",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 269,
+  "name": "Validity Timer",
+  "ref": "Extendable / Clause 8.2.184",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 270,
+  "name": "Redundant Transmission Forwarding Parameters",
+  "ref": "Extendable / Table 7.5.2.3-4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 271,
+  "name": "Transport Delay Reporting",
+  "ref": "Extendable / Table 7.5.2.2-6",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 272,
+  "name": "Partial Failure Information",
+  "ref": "Extendable / Table 7.5.3.1-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 273,
+  "name": "Spare",
+  "ref": "",
+  "fixed_octets": ""
+ },
+ {
+  "type": 274,
+  "name": "Offending IE Information",
+  "ref": "Variable Length / Clause 8.2.185",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 275,
+  "name": "RAT Type",
+  "ref": "Extendable / Table 8.2.186",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 276,
+  "name": "L2TP Tunnel Information",
+  "ref": "Extendable / Table 7.5.2.1-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 277,
+  "name": "L2TP Session Information",
+  "ref": "Extendable / Table 7.5.2.1-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 278,
+  "name": "L2TP User Authentication",
+  "ref": "Extendable / Clause 8.2.187",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 279,
+  "name": "Created L2TP Session",
+  "ref": "Extendable / Table 7.5.3.1-3",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 280,
+  "name": "LNS Address",
+  "ref": "Extendable / Clause 8.2.188",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 281,
+  "name": "Tunnel Preference",
+  "ref": "Fixed Length / Clause 8.2.189",
+  "fixed_octets": "3"
+ },
+ {
+  "type": 282,
+  "name": "Calling Number",
+  "ref": "Variable Length / Clause 8.2.190",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 283,
+  "name": "Called Number",
+  "ref": "Variable Length / Clause 8.2.191",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 284,
+  "name": "L2TP Session Indications",
+  "ref": "Extendable / Clause 8.2.192",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 285,
+  "name": "DNS Server Address",
+  "ref": "Extendable / Clause 8.2.193",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 286,
+  "name": "NBNS Server Address",
+  "ref": "Extendable / Clause 8.2.194",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 287,
+  "name": "Maximum Receive Unit",
+  "ref": "Fixed Length / Clause 8.2.195",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 288,
+  "name": "Thresholds",
+  "ref": "Extendable / Clause 8.2.196",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 289,
+  "name": "Steering Mode Indicator",
+  "ref": "Extendable / Clause 8.2.197",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 290,
+  "name": "PFCP Session Change Info",
+  "ref": "Extendable / Table 7.4.7.1-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 291,
+  "name": "Group ID",
+  "ref": "Variable Length / Clause 8.2.198",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 292,
+  "name": "CP IP Address",
+  "ref": "Variable / Clause 8.2.199",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 293,
+  "name": "IP Address and Port number Replacement",
+  "ref": "Extendable / Clause 8.2.200",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 294,
+  "name": "DNS Query/Response Filter",
+  "ref": "Extendable / Clause 8.2.201",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 295,
+  "name": "Direct Reporting Information",
+  "ref": "Extendable / Table 7.5.2.9-4",
+  "fixed_octets": "Not applicable"
+ },
+ {
+  "type": 296,
+  "name": "Event Notification URI",
+  "ref": "Variable Length / Clause 8.2.202",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 297,
+  "name": "Notification Correlation ID",
+  "ref": "Variable Length / Clause 8.2.203",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 298,
+  "name": "Reporting Flags",
+  "ref": "Extendable / Clause 8.2.204",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 299,
+  "name": "Predefined Rules Name",
+  "ref": "Variable Length / Clause 8.205",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 300,
+  "name": "MBS Session N4mb Control Information",
+  "ref": "Extendable / Table 7.5.2.1-4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 301,
+  "name": "MBS Multicast Parameters",
+  "ref": "Extendable / Table 7.5.2.3-5",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 302,
+  "name": "Add MBS Unicast Parameters",
+  "ref": "Extendable / Table 7.5.2.3-6",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 303,
+  "name": "MBS Session N4mb Information",
+  "ref": "Extendable / Table 7.5.3.1-4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 304,
+  "name": "Remove MBS Unicast Parameters",
+  "ref": "Extendable / Table 7.5.4.3-4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 305,
+  "name": "MBS Session Identifier",
+  "ref": "Extendable Length / Clause 8.2.206",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 306,
+  "name": "Multicast Transport Information",
+  "ref": "Extendable Length / Clause 8.2.207",
+  "fixed_octets": "5"
+ },
+ {
+  "type": 307,
+  "name": "MBSN4mbReq-Flags",
+  "ref": "Extendable Length / Clause 8.2.208",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 308,
+  "name": "Local Ingress Tunnel",
+  "ref": "Extendable / Clause 8.2.209",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 309,
+  "name": "MBS Unicast Parameters ID",
+  "ref": "Extendable / Clause 8.2.210",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 310,
+  "name": "MBS Session N4 Control Information",
+  "ref": "Extendable / Table 7.5.2.1-5",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 311,
+  "name": "MBS Session N4 Information",
+  "ref": "Extendable / Table 7.5.3.1-5",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 312,
+  "name": "MBSN4Resp-Flags",
+  "ref": "Extendable / Clause 8.2.211",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 313,
+  "name": "Tunnel Password",
+  "ref": "Variable Length / Clause 8.2.212",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 314,
+  "name": "Area Session ID",
+  "ref": "Fixed Length / Clause 8.2.213",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 315,
+  "name": "Peer UP Restart Report",
+  "ref": "Extendable / Clause 7.4.5.1.7",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 316,
+  "name": "DSCP to PPI Control Information",
+  "ref": "Extendable / Table 7.5.2.1-6",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 317,
+  "name": "DSCP to PPI Mapping Information",
+  "ref": "Extendable / Clause 8.2.214",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 318,
+  "name": "PFCPSDRsp-Flags",
+  "ref": "Extendable / Clause 8.2.215",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 319,
+  "name": "QER Indications",
+  "ref": "Extendable / Clause 8.2.216",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 320,
+  "name": "Vendor-Specific Node Report Type",
+  "ref": "Extendable / Clause 8.2.217",
+  "fixed_octets": "3"
+ },
+ {
+  "type": 321,
+  "name": "Configured Time Domain",
+  "ref": "Extendable / Clause 8.2.218",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 322,
+  "name": "Metadata",
+  "ref": "Variable / Clause 8.2.219",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 323,
+  "name": "Traffic Parameter Measurement Control Information",
+  "ref": "Extendable / Table 7.5.2.9-5",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 324,
+  "name": "Traffic Parameter Measurement Report",
+  "ref": "Extendable / Table 7.5.8.6-4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 325,
+  "name": "Traffic Parameter Threshold",
+  "ref": "Extendable / Clause 8.2.220",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 326,
+  "name": "DL Periodicity",
+  "ref": "Extendable / Clause 8.2.221",
+  "fixed_octets": "5"
+ },
+ {
+  "type": 327,
+  "name": "N6 Jitter Measurement",
+  "ref": "Extendable / Clause 8.2.222",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 328,
+  "name": "Traffic Parameter Measurement Indication",
+  "ref": "Extendable / Clause 8.2.223",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 329,
+  "name": "UL Periodicity",
+  "ref": "Extendable / Clause 8.2.224",
+  "fixed_octets": "5"
+ },
+ {
+  "type": 330,
+  "name": "MPQUIC Control Information",
+  "ref": "Extendable / Clause 8.2.225",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 331,
+  "name": "MPQUIC Parameters",
+  "ref": "Extendable / Table 7.5.3.7-5",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 332,
+  "name": "MPQUIC Address Information",
+  "ref": "Extendable / Clause 8.2.226",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 333,
+  "name": "Transport Mode",
+  "ref": "Extendable / Clause 8.2.227",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 334,
+  "name": "Protocol Description",
+  "ref": "Extendable / Table 7.5.2.2-7",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 335,
+  "name": "Reporting Suggestion Info",
+  "ref": "Extendable / Clause 8.2.229",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 336,
+  "name": "TL-Container",
+  "ref": "Variable Length / Clause 8.2.230",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 337,
+  "name": "Measurement Indication",
+  "ref": "Extendable / Clause 8.2.231",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 338,
+  "name": "HPLMN S-NSSAI",
+  "ref": "Fixed Length / Clause 8.2.232",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 339,
+  "name": "Media Transport Protocol",
+  "ref": "Extendable / Clause 8.2.233",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 340,
+  "name": "RTP Header Extension Information",
+  "ref": "Extendable / Table 7.5.2.2-8",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 341,
+  "name": "RTP Payload Information",
+  "ref": "Extendable / Table 7.5.2.2-9",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 342,
+  "name": "RTP Header Extension Type",
+  "ref": "Fixed Length / Clause 8.2.234",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 343,
+  "name": "RTP Header Extension ID",
+  "ref": "Fixed Length / Clause 8.2.235",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 344,
+  "name": "RTP Payload Type",
+  "ref": "Fixed Length / Clause 8.2.236",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 345,
+  "name": "RTP Payload Format",
+  "ref": "Fixed Length / Clause 8.2.237",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 346,
+  "name": "Extended DL Buffering Notification Policy",
+  "ref": "Extendable / Clause 8.2.238",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 347,
+  "name": "MT-SDT Control Information",
+  "ref": "Extendable / Clause 8.2.239",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 348,
+  "name": "Reporting Thresholds",
+  "ref": "Extendable / Clause 8.2.240",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 349,
+  "name": "RTP Header Extension Additional Information",
+  "ref": "Extendable / Clause 8.2.241",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 350,
+  "name": "Mapped N6 IP Address",
+  "ref": "Extendable / Clause 8.2.242",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 351,
+  "name": "N6 Routing Information",
+  "ref": "Extendable / Clause 8.2.243",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 352,
+  "name": "URI",
+  "ref": "Variable Length / Clause 8.2.244",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 353,
+  "name": "UE Level Measurements Configuration",
+  "ref": "Extendable / Clause 8.2.245",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 354,
+  "name": "N6 Delay Measurement Protocols",
+  "ref": "Extendable / Clause 8.2.246",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 355,
+  "name": "N6 Delay Measurement Control Information",
+  "ref": "Extendable / Table 7.4.4.1.4-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 356,
+  "name": "N6 Delay Measurement Report (PFCP Node Report Request)",
+  "ref": "Extendable / Table 7.4.5.1.8-1",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 357,
+  "name": "N6 Delay Measurement Information",
+  "ref": "Extendable / Clause 8.2.247",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 358,
+  "name": "Measurement Endpoint Address",
+  "ref": "Extendable / Clause 8.2.248",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 359,
+  "name": "Operator Configurable UPF Capability",
+  "ref": "Variable / Clause 8.2.249",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 360,
+  "name": "Packet Inspection functionality",
+  "ref": "Extendable / Clause 8.2.250",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 361,
+  "name": "Header Handling Control Rule",
+  "ref": "Extendable / Table 7.5.2.3-7",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 362,
+  "name": "Header Handling Reporting Control Info",
+  "ref": "Extendable / Table 7.5.2.3-8",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 363,
+  "name": "Header Handling Control information",
+  "ref": "Extendable / Table 7.5.2.3-9",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 364,
+  "name": "Header Detection Reference",
+  "ref": "Variable Length / Clause 8.2.251",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 365,
+  "name": "Header Detection Support Information",
+  "ref": "Variable Length / Clause 8.2.252",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 366,
+  "name": "Reporting Endpoint ID",
+  "ref": "Fixed / Clause 8.2.253",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 367,
+  "name": "Header Handling Control Reference",
+  "ref": "Variable Length / Clause 8.2.254",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 368,
+  "name": "Header Handling Action",
+  "ref": "Fixed Length / Clause 8.2.255",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 369,
+  "name": "Header Information",
+  "ref": "Variable Length / Clause 8.2.256",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 370,
+  "name": "Header Value",
+  "ref": "Variable Length / Clause 8.2.257",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 371,
+  "name": "Header Handling Condition",
+  "ref": "Fixed / Clause 8.2.258",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 372,
+  "name": "Header Handling Control ID",
+  "ref": "Fixed / Clause 8.2.259",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 373,
+  "name": "Header Handling Control Rule ID",
+  "ref": "Fixed / Clause 8.2.260",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 374,
+  "name": "On-path N6 Connection Information",
+  "ref": "Extendable / Clause 8.2.261",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 375,
+  "name": "Measurement Reporting Type",
+  "ref": "Extendable / Clause 8.2.262",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 376,
+  "name": "N6 Delay Measurement Failure Information",
+  "ref": "Extendable / Clause 8.2.263",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 377,
+  "name": "N6 Delay Measurement Control Information ID",
+  "ref": "Fixed / Clause 8.2.264",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 378,
+  "name": "Protocol Specific Configuration Parameters",
+  "ref": "Extendable / Table 7.4.4.1.4-2",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 379,
+  "name": "Measurement Endpoint Port Number",
+  "ref": "Fixed Length / Clause 8.2.265",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 380,
+  "name": "Header Handling Reporting Indication",
+  "ref": "Extendable / Clause 8.2.266",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 381,
+  "name": "Can be used",
+  "ref": "",
+  "fixed_octets": ""
+ },
+ {
+  "type": 382,
+  "name": "SMF Change Reason",
+  "ref": "Extendable / Clause 8.2.267",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 383,
+  "name": "Extended Transport Level Marking",
+  "ref": "Extendable / Table 7.5.2.3-10",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 384,
+  "name": "PDU Set Importance",
+  "ref": "Fixed / Clause 8.2.268",
+  "fixed_octets": "2"
+ },
+ {
+  "type": 385,
+  "name": "MoQ Control Information",
+  "ref": "Extendable / Clause 8.2.269",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 386,
+  "name": "MoQ Information",
+  "ref": "Extendable / Table 7.3.5.1-6",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 387,
+  "name": "MoQ Relay IP Address",
+  "ref": "Extendable / Clause 8.2.270",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 388,
+  "name": "Media Related Information Transfer Info",
+  "ref": "Extendable / Clause 8.2.271",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 389,
+  "name": "Reporting Control Information",
+  "ref": "Extendable / Clause 8.2.272",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 390,
+  "name": "Security Mode (STAMP)",
+  "ref": "Fixed / Clause 8.2.273",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 391,
+  "name": "HMAC Key (STAMP)",
+  "ref": "Variable Length / Clause 8.2.274",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 392,
+  "name": "Security Mode (OWAMP or TWAMP)",
+  "ref": "Fixed / Clause 8.2.275",
+  "fixed_octets": "4"
+ },
+ {
+  "type": 393,
+  "name": "Key ID and Shared Secret (OWAMP or TWAMP)",
+  "ref": "Extendable / Clause 8.2.276",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 394,
+  "name": "Remaining Data Reporting Indication",
+  "ref": "Extendable / Clause 8.2.277",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 395,
+  "name": "Expedited Transfer Indication",
+  "ref": "Fixed / Clause 8.2.278",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 396,
+  "name": "Session Reflector Mode (STAMP)",
+  "ref": "Fixed / Clause 8.2.279",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 397,
+  "name": "PFD Partial Failure Information",
+  "ref": "Extendable / Table 7.4.3.2-2",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 398,
+  "name": "Transport Level Marking Indications",
+  "ref": "Fixed / Clause 8.2.280",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 399,
+  "name": "Redundant N3/N9 Transmission Information",
+  "ref": "Extendable / Table 7.5.8.6-5",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 400,
+  "name": "Local N3/N9 Tunnel Information",
+  "ref": "Extendable / Table 7.5.8.6-6",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 401,
+  "name": "Remote N3/N9 Tunnel Information",
+  "ref": "Extendable / Table 7.5.8.6-7",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 402,
+  "name": "Binding Indication",
+  "ref": "Variable / Clause 8.2.281",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 403,
+  "name": "PDU Set Importance for N6-unmarked PDUs",
+  "ref": "Fixed / Clause 8.2.282",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 404,
+  "name": "Node Level Mitigation Actions Rules",
+  "ref": "Extendable / Table 7.4.4.1-4",
+  "fixed_octets": "Not Applicable"
+ },
+ {
+  "type": 405,
+  "name": "Mitigation Actions",
+  "ref": "Extendable / Clause 8.2.283",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 406,
+  "name": "Node Level Rule ID",
+  "ref": "Fixed / Clause 8.2.284",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 407,
+  "name": "Abnormal Traffic Pattern ID",
+  "ref": "Fixed / Clause 8.2.285",
+  "fixed_octets": "1"
+ },
+ {
+  "type": 408,
+  "name": "SCONE Throughput Advice",
+  "ref": "Extendable / Clause 8.2.286",
+  "fixed_octets": "1"
+ }
+]
