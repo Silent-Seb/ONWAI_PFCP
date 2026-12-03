@@ -25,7 +25,7 @@ impl Bit {
 }
 
 /// The octets of a flag or feature value. Octets and bits this crate has no name for are kept, so decode then encode is lossless.
-#[derive(Clone, PartialEq, Eq, Default)]
+#[derive(Clone, PartialEq, Eq, Hash, Default)]
 pub struct Bitmap {
     octets: Vec<u8>,
 }
@@ -110,7 +110,7 @@ macro_rules! bitmap_ie {
         $( $(#[$bmeta:meta])* $bit:ident = ($octet:expr, $b:expr); )*
     ) => {
         $(#[$meta])*
-        #[derive(Clone, PartialEq, Eq, Default)]
+        #[derive(Clone, PartialEq, Eq, Hash, Default)]
         pub struct $name {
             bits: $crate::Bitmap,
         }

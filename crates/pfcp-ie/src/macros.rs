@@ -83,3 +83,38 @@ macro_rules! ntp_ie {
     };
 }
 pub(crate) use ntp_ie;
+
+/// An IE that is a small unsigned value in the low `$mask` bits of the first octet; the other bits are spare (ignored on decode, 0 on
+/// encode). Values above the mask are refused on encode. The constants and names of the table are added with a separate `impl`.
+macro_rules! bits_ie {
+    (
+        $(#[$meta:meta])*
+        $name:ident, type $ty:expr, $label:expr, mask $mask:expr
+    ) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+        pub struct $name(pub u8);
+
+        impl $crate::Ie for $name {
+            const TYPE: u16 = $ty;
+            const NAME: &'static str = $label;
+
+            fn decode_value(data: &[u8]) -> Result<Self, $crate::IeError> {
+                Ok($name(::pfcp_wire::Reader::new(data).u8()? & $mask))
+            }
+
+            fn encode_value(&self, w: &mut ::pfcp_wire::Writer) -> Result<(), $crate::IeError> {
+                w.put_u8(self.0);
+                Ok(())
+            }
+
+            fn validate(&self) -> Result<(), $crate::IeError> {
+                if self.0 > $mask {
+                    return Err($crate::IeError::invalid($label, concat!("the value has only ", stringify!($mask), " as its largest value")));
+                }
+                Ok(())
+            }
+        }
+    };
+}
+pub(crate) use bits_ie;

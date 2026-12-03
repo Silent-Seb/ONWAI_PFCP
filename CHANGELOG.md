@@ -20,3 +20,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 4, `pfcp-ie` (packet detection, Ethernet, TSC):** 46 more leaf IEs, 92 in total (SDF Filter, UE IP Address, Outer Header Removal, QFI,
   MAC address, C-TAG/S-TAG, User ID, IP Multicast Address, Local Ingress Tunnel, TSN time/rate IEs, ...); `pfcp_ie::IMPLEMENTED` registry checked
   against Table 8.1.2-1; `int_ie!`, `bytes_ie!`, `ntp_ie!` macros.
+- **Step 5, `pfcp-ie` (forwarding, QoS, buffering, ATSSS, L2TP):** 89 more leaf IEs, 181 in total (Apply Action, Outer Header Creation, Redirect
+  Information, MBR/GBR, Packet Rate, header handling, MPTCP/MPQUIC/PMF, L2TP, RAT Type, S-NSSAI, ...); `bits_ie!` macro; IP replacement, Redirect and
+  L2TP authentication have documented **verify** points.

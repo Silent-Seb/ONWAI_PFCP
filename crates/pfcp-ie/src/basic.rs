@@ -140,6 +140,11 @@ timer_ie! {
     GracefulReleasePeriod, type 112, "Graceful Release Period"
 }
 
+timer_ie! {
+    /// DL Buffering Duration (clause 8.2.29): how long the UP function shall buffer downlink packets; a timer value as in the Timer IE.
+    DlBufferingDuration, type 47, "DL Buffering Duration"
+}
+
 int_ie! {
     /// PDR ID (clause 8.2.36): the identifier of a Packet Detection Rule within a PFCP session.
     PdrId, type 56, "PDR ID", u16
