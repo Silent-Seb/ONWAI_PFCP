@@ -4,7 +4,7 @@ A Rust library for **PFCP, the Packet Forwarding Control Protocol**: the interfa
 **4G EPC with CUPS** (Sxa SGW-C↔SGW-U, Sxb PGW-C↔PGW-U, Sxc TDF-C↔TDF-U) and of the **5G core** (N4 SMF↔UPF, N4mb for multicast/broadcast),
 written from **3GPP TS 29.244 Rel-20 v20.1.0**. One codec serves all of them; the interface is a runtime profile.
 
-> **Status: steps 0-1 of 15 are done** (repository, specs, plan; the spec model extracted from TS 29.244). Nothing below the "Using it" heading exists yet: the API shown there is the
+> **Status: steps 0-2 of 15 are done** (repository, specs, plan, the spec model extracted from TS 29.244, and the `pfcp-wire` crate). Nothing below the "Using it" heading exists yet: the API shown there is the
 > **planned** API the checklist commits to, and it is marked as such. The checklist at the end is kept ticked.
 > Rules taken from specifications that are not in the local folder are marked **verify**; see [`docs/specs.md`](docs/specs.md).
 
@@ -63,7 +63,7 @@ ONWAI_PFCP/
   codegen/             spec-source.toml: the pinned docx and the hashes of the model files
   tools/               extract_29244_model.py (python3 -I, stdlib only), pcap helpers, vector generators
   crates/
-    pfcp-wire/         Reader/Writer, header, TLV, sequence numbers, RawIe, vendor-specific IEs, bundling
+    pfcp-wire/         (done) Reader/Writer, header, TLV, sequence numbers, RawIe, vendor-specific IEs, bundling
     pfcp-ie/           hand-written leaf IEs
     pfcp-msg/          GENERATED messages and grouped IEs, Message enum, Interface profile, clause 7.6 findings
     onwai-pfcp/        facade + sans-IO node logic + profile::{eps, fivegs}
@@ -153,7 +153,7 @@ Rust 1.100.0 (pinned in `rust-toolchain.toml`). Tests need only loopback network
 
 - [x] **0. Bootstrap**: specs downloaded (TS 23.007, 23.527, 23.003, 38.415, 29.571, 29.212, 29.213, 23.401, nine RFCs), workspace, toolchain, CI, deny, LICENSE/NOTICE, `docs/specs.md`, this README, `CLAUDE.md`.
 - [x] **1. Spec model extraction**: `tools/extract_29244_model.py` (stdlib only, `python3 -I`) turns the docx into `specs/model/*.json`: Table 7.3-1 (25 messages), Table 8.1.2-1 (409 IE type values, 406 defined) and the 147 message and grouped-IE tables (24 message tables, 123 grouped IE tables, 918 rows) with presence M/C/O, a multiplicity flag, the resolved IE type of each row and the Sxa/Sxb/Sxc/N4/N4mb marks. It fails unless every row resolves to exactly one IE type, every message (except 11, which has no IEs) has its table and every IE type that points at a table has one. Hashes pinned in `codegen/spec-source.toml`; `crates/xtask/tests/spec_model.rs` checks them and the invariants. Details and the spec's own typos that the tool works around: [`docs/spec-model.md`](docs/spec-model.md).
-- [ ] **2. `pfcp-wire`**: reader/writer, header (node and session forms), length rules, 24-bit sequence number, bundling, `RawIe`, vendor-specific IE, `IeError`; truncated and overlong input tests.
+- [x] **2. `pfcp-wire`**: dependency-free; `Reader`/`Writer` (bounds-checked big-endian, length-patched IEs), `Header` (node form 8 octets and session form 16 octets, SEID, 24-bit `SeqNo`, MP `Priority`, FO flag; Length checked against the datagram), `Datagram::parse` (one or several bundled messages, keeps the good messages before a bad one), `encode_bundle` (sets FO, refuses node messages), `RawIe`/`IeRef`/`IeIter`/`parse_ies` (3GPP and vendor-specific IEs with Enterprise ID; unknown IEs re-encode byte-identical), `RawMessage`, and `WireError` whose variants map onto clauses 7.6.2, 7.6.3 and 7.6.7. 21 tests, with vectors written octet by octet from the spec figures, all flag combinations, every prefix and every one-bit flip of a message (no panic).
 - [ ] **3. Leaf IEs A, identity/node/association/session**: Cause (all values), Node ID, Recovery Time Stamp, F-SEID, F-TEID, UP/CP Function Features (typed bitsets, every Rel-20 bit), Offending IE, Node Report Type, Alternative SMF IP, SMF Set ID, Session Set, Load/Overload Control info, Sequence Number, Metric, Timer, Failed Rule ID, ...
 - [ ] **4. Leaf IEs B, packet detection**: PDR ID, Precedence, Source Interface, Network Instance, SDF Filter, Application ID, UE IP Address (IPv4/IPv6/prefix delegation/CHOOSE), Ethernet filters and MAC address IEs, QFI, Framed-Route/Routing/IPv6-Route, Outer Header Removal, TSC/TSN IEs, C-TAG/S-TAG, 5G VN group IEs.
 - [ ] **5. Leaf IEs C, forwarding and QoS**: Apply Action, Destination Interface, Outer Header Creation, Forwarding Policy, Header Enrichment, Transport Level Marking, Redirect Information, Proxying, Gate Status, MBR/GBR, Packet Rate and Status, QER Correlation ID, RQI, Averaging Window, PPI, Paging Policy Indicator, DL buffering IEs, ATSSS (MPTCP, steering functionality and mode, thresholds), Reflected QoS.

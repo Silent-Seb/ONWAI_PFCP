@@ -12,3 +12,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 1, spec model:** `tools/extract_29244_model.py` extracts the structure tables of TS 29.244 v20.1.0 into `specs/model/` (25 message types,
   406 defined IE types, 147 message / grouped-IE tables, 918 rows, per-interface applicability, resolved IE type per row); SHA-256 of the
   inputs and outputs pinned in `codegen/spec-source.toml` and checked by `crates/xtask/tests/spec_model.rs`.
+- **Step 2, `pfcp-wire`:** header (node and session forms, SEID, 24-bit sequence number, MP priority, FO flag), `Datagram` splitting with bundling
+  (clauses 6.5, 7.2.1A), TLV information elements including vendor-specific ones, `RawIe` for anything not understood, `WireError` mapped to clause 7.6.
