@@ -17,20 +17,36 @@
 //!   are delivered as [`Event::Session`] (the session procedures are step 11).
 //! * Messages that make no sense in their direction (a Node Report Request sent to a UP function) are dropped (clause 7.6.5).
 //!
-//! **Not yet** (step 10): retransmission (T1/N1) and duplicate detection, load and overload control. Until then a request that is not
-//! answered within [`Config::response_timeout`] simply fails with [`Event::RequestFailed`].
+//! Reliability and load (step 10):
+//! * **Retransmission** (6.4): every request is queued; T1 ([`Config::t1`]) after the last transmission it is sent again with the very
+//!   same octets, at most N1 ([`Config::n1`]) times; then it fails with [`Event::RequestFailed`] (or `AssociationSetupFailed(TimedOut)`).
+//!   A Heartbeat Request is one of these: it counts as missed when its retransmissions are used up.
+//! * **Duplicate requests**: a request that arrives again is not processed again; the response we sent is sent again ([`Event::DuplicateRequest`])
+//!   for [`Config::response_cache_ttl`], and a retransmission of a request the application has not answered yet is dropped. A request with
+//!   the same sequence number but other content is a new request (a peer that restarted counts again).
+//! * **Session requests** ([`Node::send_session_request`]) with the message priority of the header, and **bundling** (6.5) of several of them
+//!   in one UDP payload when both sides announced BUNDL ([`Node::send_session_requests`]).
+//! * **Load Control** (6.2.3) and **Overload Control** (6.2.4): a UP function advertises ([`Node::set_load`], [`Node::set_overload`]; the
+//!   information is added to the messages that carry it), a CP function stores it per peer ([`Node::peer_load`], events
+//!   [`Event::LoadUpdated`], [`Event::OverloadUpdated`], [`Event::OverloadEnded`]) and **throttles** its requests with the "Loss"
+//!   algorithm of Annex A.1 and the message prioritization of 6.2.4.5 ([`NodeError::Throttled`], [`Class`]).
 //!
 //! A peer is identified by its **IP address**: the association is found from the source address of its datagrams whatever the source
 //! port, and our requests go to port 8805 (or the port given to [`Node::setup_association`]).
 
 mod config;
+mod load;
 mod node;
 mod pfd;
 
 pub use config::{Config, HeartbeatConfig, Role};
+pub use load::{
+    Class, Inclusion, LoadAdvertiser, LoadInfo, OverloadChange, OverloadInfo, PeerLoad,
+    ThrottleStats, timer_from_duration,
+};
 pub use node::{
     AssociationInfo, DownReason, Dropped, Event, Failure, Node, NodeError, Output, PeerFeatures,
-    RequestId, RequestKind, SetupFailure,
+    RequestId, RequestKind, SendOptions, SessionRequest, SetupFailure,
 };
 pub use pfcp_msg as msg;
 pub use pfd::PfdStore;

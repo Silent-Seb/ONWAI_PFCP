@@ -34,3 +34,9 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 9, `onwai-pfcp` (node procedures):** the sans-IO `Node`: heartbeat with miss counting and path failure, restart detection from the Recovery Time
   Stamp, Association Setup / Update / Release (both initiators), PFD Management with a `PfdStore`, Node Report and Session Set Deletion / Modification as
   deferred requests (`Node::respond`), Cause 72 for session messages without association, direction checks; `docs/procedures.md`.
+- **Step 10, `onwai-pfcp` (reliability and load):** T1/N1 retransmission with identical octets for every request (heartbeats included; `Config::t1`, `n1`),
+  a response cache that answers retransmitted requests again without processing them twice (`Event::DuplicateRequest`), session requests through the same
+  queue (`Node::send_session_request`, message priority in the header, bundling when both sides announced BUNDL), Load Control and Overload Control
+  (`LoadAdvertiser`, `PeerLoad`, new events) and the "Loss" throttling of Annex A.1 with message prioritization (`Class`, `NodeError::Throttled`).
+  **Changed:** `Config::response_timeout` and `HeartbeatConfig::timeout` are replaced by `t1` / `n1`; `HeartbeatConfig::miss_limit` now counts Heartbeat
+  Requests that used up their retransmissions (default 1).

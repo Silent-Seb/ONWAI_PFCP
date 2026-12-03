@@ -21,7 +21,7 @@ loop {
 
 | Procedure | Clause | Who sends | What the node does | Events |
 |---|---|---|---|---|
-| Heartbeat | 6.2.2, TS 23.007 19A / 20 | both | answers every request (even from unknown peers); probes associated peers every `heartbeat.interval`; a request unanswered for `heartbeat.timeout` is a miss; `miss_limit` misses in a row delete the association | `PathFailure`, `AssociationDown(PathFailure)` |
+| Heartbeat | 6.2.2, TS 23.007 19A / 20 | both | answers every request (even from unknown peers); probes associated peers every `heartbeat.interval`; a request that stayed unanswered through its T1/N1 retransmissions is a miss; `miss_limit` (default 1) misses in a row delete the association | `PathFailure`, `AssociationDown(PathFailure)` |
 | Restart detection | TS 23.007 19A | - | stores the peer's Recovery Time Stamp from its first Heartbeat; larger = restarted (association deleted), smaller = stale message (dropped, not answered); the stamp of Association Setup messages is ignored | `PeerRestarted`, `AssociationDown(PeerRestarted)`, `Discarded(StaleRecoveryTimeStamp)` |
 | Association Setup | 6.2.6 | CP (always), UP (optional) | stores the peer's Node ID and features, answers with ours; a setup for a known Node ID overwrites the association and sets PSREI if retention was asked; a CP function may refuse UP-initiated setups | `AssociationUp`, `AssociationSetupFailed` |
 | Association Update | 6.2.7 | both | the Node ID must match the association (else Cause 72); stored features are replaced; release request, graceful period, PARPS and URSS are passed on | `AssociationUpdated`; the UP function releases locally when a graceful release period it asked for runs out (`AssociationDown(GracefulReleaseExpired)`) |
@@ -29,15 +29,61 @@ loop {
 | PFD Management | 6.2.5 | CP | the UP function replaces the stored PFDs of every application named in the request, an empty request deletes all (`Node::pfds()`) | `PfdsUpdated` |
 | Node Report | 6.2.9 | UP | delivered to the application | `NodeReport { id }`, answer with `Node::respond` |
 | Session Set Deletion / Modification | 7.4.6, 7.4.7 | both / CP | delivered to the application, which deletes or moves the sessions | `SessionSetDeletion { id }`, `SessionSetModification { id }` |
-| Session related messages | 5.8.3 | - | without association: answered with Cause 72 "No established PFCP Association"; with one: delivered (step 11 handles them) | `Session { id }` |
+| Session related messages | 5.8.3 | - | without association: answered with Cause 72 "No established PFCP Association"; with one: requests are delivered (step 11 builds the answers), responses are matched to the request we sent | `Session { id }`, `Response { kind: Session(type) }` |
 
 Rules that apply to every message: a message that makes no sense in its direction (clause 7.6.5) is dropped (`Discarded(Direction)`); a
 datagram of another PFCP version is answered with a Version Not Supported Response (7.6.2); malformed requests are answered as clause 7.6
 says (see `pfcp_msg::receive`); responses are matched to requests by peer IP address and sequence number, others are dropped
 (`Discarded(UnexpectedResponse)`).
 
-**Not yet:** retransmission with T1/N1 and duplicate detection (step 10), load and overload control (step 10). A request that is not answered
-within `Config::response_timeout` fails with `RequestFailed` / `AssociationSetupFailed(TimedOut)`.
+## Reliability (step 10)
+
+**Retransmission (clause 6.4).** Every request we send is queued with its sequence number (unique per node, 24 bits). `Config::t1` (default
+3 s) after the last transmission the node sends the **same octets** again, up to `Config::n1` (default 3) times; `poll_timeout` reports the
+next T1. When T1 runs out after the last retransmission the transfer is unsuccessful: `RequestFailed(TimedOut)` (`AssociationSetupFailed(TimedOut)`
+for an Association Setup, a miss for a Heartbeat), so a request is on the wire for at most `(1 + n1) × t1`. The specification leaves T1 and N1
+to the implementation; the defaults are ours (**verify** against operator practice). The response is matched on peer IP address and sequence
+number; a duplicated response finds no pending request and is dropped (`Discarded(UnexpectedResponse)`).
+
+**Duplicate requests.** The response to every request is kept for `Config::response_cache_ttl` (default 30 s, keep it above `(1 + n1) × t1` of
+the peers) under (peer address and port, sequence number, request type). The same request again gets the same response octets
+(`DuplicateRequest { answered: true }`) and is not processed twice; while the application still owes the answer the retransmission is dropped
+(`answered: false`). The kept request is compared with the new one: a *different* request with the same sequence number (a peer that restarted
+and counts from 1 again) is processed. The cache is pruned whenever the node is called; it adds no timer to `poll_timeout`.
+
+**Session requests, priority, bundling.** `Node::send_session_request(now, peer, SessionRequest::new(seid, body).priority(p).class(c))` sends a
+Session Establishment, Modification or Deletion Request (CP role) or a Session Report Request (UP role) through the same queue. `priority` sets
+the MP flag and the message priority of the header (clause 7.2.2.4.1); a response copies the priority of its request (clause 6.2.4.5.2). Several
+requests to one peer go through `send_session_requests`: if both sides announced BUNDL (clauses 8.2.25 and 8.2.58) they travel in as few UDP
+payloads as `max_bundle_len` (default 1400) allows, otherwise one by one. Each has its own sequence number and is retransmitted alone (clause
+6.5, note 3), so the FO flag of the first transmission is not part of what is repeated.
+
+## Load and overload control (clauses 6.2.3, 6.2.4, Annex A.1)
+
+| Side | What | How |
+|---|---|---|
+| UP function | advertise load | `Node::set_load(0..=100)`: a new Load Control Information instance (sequence number + 1) if the metric moved by `load_min_step` (default 5) or reached 0 / 100 |
+| UP function | ask for a reduction | `Node::set_overload(percent, validity, node_scope)`: every call is a new Overload Control Information instance, which restarts the period of validity at the receivers (call it again to extend); `clear_overload()` advertises a reduction of 0; `node_scope` sets flag AOCI |
+| UP function | where it goes | `attach_load_information` adds the IEs to Session Establishment/Modification/Deletion Responses and Session Report Requests (`send_session_request` does it for the report); `Config::load_inclusion`: every message (default) or once per change per peer |
+| CP function | store | `PeerLoad` per association: a Load/Overload Control Information is used only if its sequence number is more recent (32-bit serial number arithmetic, so wrap-around works); the same number again changes nothing and does not restart the period of validity; an overload is in force until its period of validity ends (`OverloadEnded { expired: true }`) or a newer instance says 0 (`expired: false`) |
+| CP function | throttle | `send_session_request` calls `PeerLoad::admit(now, class)`; a request that is to be thrown away is not sent and gives `NodeError::Throttled { reduction }` so the application can pick another UP function or fail it |
+
+**The "Loss" throttle.** Annex A.1 selects messages at random by the percentage and allows dropping low priority ones first as long as the total
+reduction is the requested one (its example: a 50/50 mix of high and low priority at 10% means 20% of the low and 0% of the high). The node has
+no random source (it is sans-IO), so it counts what it was offered since the Overload Control Information arrived, shares `reduction × offered`
+out over the classes in the order `Low`, `Normal`, `Priority` (a class absorbs at most what it offered) and drops a request when its class has
+not used its share yet. The test reproduces the example (100 of 500 low priority requests dropped, none of the 500 others) and shows the
+spill-over to the next class only when the low class cannot absorb the reduction. Only requests are throttled; Heartbeat and the other node level
+requests are not. `Class` is chosen by the application (`Priority` for eMPS and emergency, `Low` for what the operator policy regards as low
+priority). At the start of an episode, before the mix is known, the early requests are shared out over what has been seen so far.
+
+**Limits (documented).** The Overload Control Information belongs by default to the PFCP entity of the UP F-SEID address of the session and, with
+flag AOCI, to the Node ID of the UP function (clause 6.2.4.3.1); the node stores it per association (the sending peer) and reports `node_scope`,
+so a UP function that answers for several entities from one IP address is not told apart. A Load/Overload Control Information whose sequence
+number is lower, as after a restart of the UP function, is ignored while the old one is in force; a restart is seen by the Heartbeat and removes the
+association with its stored information, and an overload information is replaced once its period of validity has ended. Message prioritization
+from the session parameters (APN, QCI, ARP, LAPI) is the application's decision (`Class`, `priority`). Using the message priority at all is operator
+policy (clause 6.2.4.5.2).
 
 **Identity of a peer:** its IP address. Requests go to port 8805 (or the port given to `setup_association`); responses go back to the port the
 request came from. Use one IP address per node when running several nodes on one host (127.0.0.1, 127.0.0.2, ...).

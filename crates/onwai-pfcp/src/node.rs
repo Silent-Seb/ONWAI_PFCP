@@ -7,7 +7,7 @@ use pfcp_msg::ie::{
     PfcpAsRspFlags, PfcpAssociationReleaseRequest, RecoveryTimeStamp, TimerState,
     UpFunctionFeatures,
 };
-use pfcp_msg::wire::{Header, Seid, SeqNo};
+use pfcp_msg::wire::{Header, Priority, Seid, SeqNo};
 use pfcp_msg::{
     ApplicationIdPfds, AssociationReleaseRequest, AssociationReleaseResponse,
     AssociationSetupRequest, AssociationSetupResponse, AssociationUpdateRequest,
@@ -16,9 +16,10 @@ use pfcp_msg::{
     PfdManagementRequest, PfdManagementResponse, Received, SendError, SessionDeletionResponse,
     SessionEstablishmentResponse, SessionModificationResponse, SessionReportResponse,
     SessionSetDeletionRequest, SessionSetDeletionResponse, SessionSetModificationRequest,
-    SessionSetModificationResponse, is_request, is_session_related, receive,
+    SessionSetModificationResponse, encode_bundle, is_request, is_session_related, receive,
 };
 
+use crate::load::{Class, Inclusion, LoadAdvertiser, OverloadChange, PeerLoad};
 use crate::{Config, PfdStore, Role};
 
 /// Names a request that waits for the application's answer ([`Node::respond`]).
@@ -36,6 +37,8 @@ pub enum RequestKind {
     PfdManagement,
     SessionSetDeletion,
     SessionSetModification,
+    /// A session related request (message type in the field), sent with [`Node::send_session_request`].
+    Session(u8),
 }
 
 /// The features a peer announced in the Association procedures (clauses 8.2.25 and 8.2.58): a UP function sends the first, a CP function
@@ -182,6 +185,35 @@ pub enum Event {
     },
     /// An outgoing message could not be encoded (a bug or an invalid application request).
     SendFailed { to: SocketAddr, error: String },
+    /// A request arrived again (a retransmission of the peer, clause 6.4). `answered`: we had answered it and sent the same response
+    /// again; otherwise the application has not answered yet and the retransmission was dropped. The request was not processed twice.
+    DuplicateRequest {
+        from: SocketAddr,
+        seq: SeqNo,
+        message_type: u8,
+        answered: bool,
+    },
+    /// Load Control Information of a UP function (clause 6.2.3): use it for the selection of UP functions. Only new information
+    /// (a more recent sequence number) is reported.
+    LoadUpdated {
+        peer: SocketAddr,
+        sequence: u32,
+        /// Percent, 0 to 100.
+        metric: u8,
+    },
+    /// Overload Control Information (clause 6.2.4): requests to `peer` are throttled by `reduction` percent from now on, for
+    /// `valid_for`.
+    OverloadUpdated {
+        peer: SocketAddr,
+        sequence: u32,
+        reduction: u8,
+        /// `None`: until further notice.
+        valid_for: Option<Duration>,
+        /// The information is for the whole node (flag AOCI) and not for the PFCP entity of the session's UP F-SEID address.
+        node_scope: bool,
+    },
+    /// The overload of `peer` is over: it said so (reduction 0) or the period of validity ran out. Throttling stops.
+    OverloadEnded { peer: SocketAddr, expired: bool },
 }
 
 /// Why a message was dropped ([`Event::Discarded`]).
@@ -222,6 +254,15 @@ pub enum NodeError {
     UnknownRequest(RequestId),
     /// The message is invalid for the interface or could not be encoded.
     Send(SendError),
+    /// Not a session related request (the message type is given), which is what [`Node::send_session_request`] sends.
+    NotASessionRequest(u8),
+    /// The peer asked for a traffic reduction (Overload Control, clause 6.2.4) and this request was among those to be thrown away
+    /// (message throttling, clause 6.2.4.4). Redirect it to another UP function or fail it as if the peer had rejected it.
+    Throttled {
+        peer: IpAddr,
+        /// The reduction in force, percent.
+        reduction: u8,
+    },
 }
 
 impl core::fmt::Display for NodeError {
@@ -236,6 +277,12 @@ impl core::fmt::Display for NodeError {
                 write!(f, "no request {id:?} is waiting for an answer")
             }
             NodeError::Send(e) => write!(f, "{e}"),
+            NodeError::NotASessionRequest(t) => {
+                write!(f, "message type {t} is not a session related request")
+            }
+            NodeError::Throttled { peer, reduction } => {
+                write!(f, "throttled: {peer} asked for {reduction}% less requests")
+            }
         }
     }
 }
@@ -246,25 +293,52 @@ struct Assoc {
     info: AssociationInfo,
     aliases: Vec<IpAddr>,
     next_hb: Instant,
-    hb: Option<(SeqNo, Instant)>,
+    /// Heartbeat Requests in a row that got no response after their retransmissions.
     missed: u32,
     release_deadline: Option<Instant>,
+    /// CP function: what the UP function said about its load, and the throttle towards it.
+    load: PeerLoad,
+    /// UP function: the sequence numbers of the Load and Overload Control Information the peer was given last.
+    sent_lci: Option<u32>,
+    sent_oci: Option<u32>,
 }
 
+/// A request waiting for its response (the sending queue of clause 6.4).
 struct Pending {
     ip: IpAddr,
     to: SocketAddr,
     seq: SeqNo,
     kind: RequestKind,
-    deadline: Instant,
-    /// The request as sent (kept for the retransmission of step 10).
-    #[allow(dead_code)]
+    /// When T1 runs out next.
+    next_retry: Instant,
+    /// Retransmissions so far.
+    retries: u32,
+    /// The request as first sent: retransmissions are these very octets (clause 6.4).
     wire: Vec<u8>,
 }
 
 struct Deferred {
     from: SocketAddr,
     header: Header,
+    /// The request, re-encoded, to tell a retransmission from a new request with the same sequence number.
+    fingerprint: Option<Vec<u8>>,
+}
+
+/// A response kept to answer retransmissions of its request (clause 6.4).
+struct Cached {
+    wire: Vec<u8>,
+    /// The request it answered, re-encoded; `None` for requests that were malformed.
+    fingerprint: Option<Vec<u8>>,
+    expires: Instant,
+}
+
+/// (peer address, sequence number, request message type).
+type CacheKey = (SocketAddr, u32, u8);
+
+/// The request being handled, so the response it produces is cached under it.
+struct Answering {
+    key: CacheKey,
+    fingerprint: Option<Vec<u8>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -284,6 +358,11 @@ pub struct Node {
     seq: u32,
     out: VecDeque<Output>,
     pfds: PfdStore,
+    /// The latest time the caller told us (for the expiry of cached responses).
+    now: Option<Instant>,
+    cache: BTreeMap<CacheKey, Cached>,
+    answering: Option<Answering>,
+    advertiser: LoadAdvertiser,
 }
 
 impl core::fmt::Debug for Node {
@@ -305,6 +384,7 @@ fn timer_duration(t: pfcp_msg::ie::TimerValue) -> Option<Duration> {
 
 impl Node {
     pub fn new(cfg: Config) -> Node {
+        let advertiser = LoadAdvertiser::new(cfg.load_min_step);
         Node {
             cfg,
             assocs: Vec::new(),
@@ -314,6 +394,10 @@ impl Node {
             seq: 0,
             out: VecDeque::new(),
             pfds: PfdStore::default(),
+            now: None,
+            cache: BTreeMap::new(),
+            answering: None,
+            advertiser,
         }
     }
 
@@ -350,13 +434,18 @@ impl Node {
         let mut t: Option<Instant> = None;
         let mut min = |x: Instant| t = Some(t.map_or(x, |c| c.min(x)));
         for a in &self.assocs {
-            min(a.hb.map_or(a.next_hb, |(_, d)| d));
+            if !self.heartbeat_pending(a.info.peer.ip()) {
+                min(a.next_hb);
+            }
             if let Some(d) = a.release_deadline {
+                min(d);
+            }
+            if let Some(d) = a.load.valid_until() {
                 min(d);
             }
         }
         for p in &self.pending {
-            min(p.deadline);
+            min(p.next_retry);
         }
         t
     }
@@ -378,14 +467,125 @@ impl Node {
             .position(|a| a.info.peer.ip() == ip || a.aliases.contains(&ip))
     }
 
+    /// Send a message. A response is also kept, to answer a retransmission of its request with the same octets (clause 6.4).
     fn send(&mut self, to: SocketAddr, msg: &Message) {
         match msg.encode() {
-            Ok(data) => self.out.push_back(Output::Send { to, data }),
+            Ok(data) => {
+                self.remember_response(to, msg, &data);
+                self.out.push_back(Output::Send { to, data });
+            }
             Err(e) => self.event(Event::SendFailed {
                 to,
                 error: e.to_string(),
             }),
         }
+    }
+
+    fn remember_response(&mut self, to: SocketAddr, msg: &Message, data: &[u8]) {
+        let t = msg.message_type();
+        // the Version Not Supported Response answers no particular request type
+        if is_request(t) || t == 11 {
+            return;
+        }
+        let Some(now) = self.now else { return };
+        let key = (to, msg.header.seq.get(), t - 1);
+        let fingerprint = self
+            .answering
+            .as_ref()
+            .filter(|a| a.key == key)
+            .and_then(|a| a.fingerprint.clone());
+        self.cache.insert(
+            key,
+            Cached {
+                wire: data.to_vec(),
+                fingerprint,
+                expires: now + self.cfg.response_cache_ttl,
+            },
+        );
+    }
+
+    fn prune_cache(&mut self, now: Instant) {
+        self.cache.retain(|_, c| now < c.expires);
+    }
+
+    /// Is `header` a retransmission of a request we answered (answer it again) or are answering (drop it)? Then it was dealt with.
+    /// `fingerprint`: the request re-encoded; a request with the same sequence number and other content is a new one (a peer that
+    /// restarted starts counting again).
+    fn duplicate(&mut self, from: SocketAddr, header: &Header, fingerprint: Option<&[u8]>) -> bool {
+        let t = header.message_type;
+        if !is_request(t) {
+            return false;
+        }
+        let key = (from, header.seq.get(), t);
+        let same = |stored: &Option<Vec<u8>>| match (stored, fingerprint) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        if let Some(c) = self.cache.get(&key)
+            && same(&c.fingerprint)
+        {
+            let data = c.wire.clone();
+            self.out.push_back(Output::Send { to: from, data });
+            self.event(Event::DuplicateRequest {
+                from,
+                seq: header.seq,
+                message_type: t,
+                answered: true,
+            });
+            return true;
+        }
+        if self.deferred.values().any(|d| {
+            d.from == from
+                && d.header.seq == header.seq
+                && d.header.message_type == t
+                && same(&d.fingerprint)
+        }) {
+            self.event(Event::DuplicateRequest {
+                from,
+                seq: header.seq,
+                message_type: t,
+                answered: false,
+            });
+            return true;
+        }
+        false
+    }
+
+    fn heartbeat_pending(&self, ip: IpAddr) -> bool {
+        self.pending
+            .iter()
+            .any(|p| p.ip == ip && p.kind == RequestKind::Heartbeat)
+    }
+
+    /// Put a request in the sending queue (clause 6.4) and return its octets; the caller sends them, alone or bundled.
+    fn queue_request(
+        &mut self,
+        now: Instant,
+        to: SocketAddr,
+        kind: RequestKind,
+        msg: &Message,
+    ) -> Result<Vec<u8>, NodeError> {
+        self.now = Some(now);
+        let ip = to.ip();
+        if !matches!(kind, RequestKind::Session(_))
+            && self.pending.iter().any(|p| p.ip == ip && p.kind == kind)
+        {
+            return Err(NodeError::AlreadyPending(kind));
+        }
+        let wire = msg
+            .encode_for(self.cfg.interface)
+            .map_err(NodeError::Send)?;
+        self.pending.push(Pending {
+            ip,
+            to,
+            seq: msg.header.seq,
+            kind,
+            next_retry: now + self.cfg.t1,
+            retries: 0,
+            wire: wire.clone(),
+        });
+        Ok(wire)
     }
 
     fn send_request(
@@ -395,23 +595,9 @@ impl Node {
         kind: RequestKind,
         body: Body,
     ) -> Result<SeqNo, NodeError> {
-        let ip = to.ip();
-        if self.pending.iter().any(|p| p.ip == ip && p.kind == kind) {
-            return Err(NodeError::AlreadyPending(kind));
-        }
         let seq = self.next_seq();
         let msg = Message::node(seq, body);
-        let wire = msg
-            .encode_for(self.cfg.interface)
-            .map_err(NodeError::Send)?;
-        self.pending.push(Pending {
-            ip,
-            to,
-            seq,
-            kind,
-            deadline: now + self.cfg.response_timeout,
-            wire: wire.clone(),
-        });
+        let wire = self.queue_request(now, to, kind, &msg)?;
         self.out.push_back(Output::Send { to, data: wire });
         Ok(seq)
     }
@@ -501,11 +687,13 @@ impl Node {
             _ => return None,
         };
         let rt = t + 1;
-        let header = if is_session_related(rt) {
+        let mut header = if is_session_related(rt) {
             Header::session(rt, Seid(0), request.seq)
         } else {
             Header::node(rt, request.seq)
         };
+        // the same message priority as in the request (clause 6.2.4.5.2)
+        header.priority = request.priority;
         Some(Message { header, body })
     }
 
@@ -738,14 +926,27 @@ impl Node {
             .deferred
             .remove(&id)
             .ok_or(NodeError::UnknownRequest(id))?;
+        self.answering = Some(Answering {
+            key: (d.from, d.header.seq.get(), d.header.message_type),
+            fingerprint: d.fingerprint,
+        });
         self.reply_with(d.from, &d.header, cause, None);
+        self.answering = None;
         Ok(())
     }
 
     fn defer(&mut self, from: SocketAddr, header: Header) -> RequestId {
         let id = RequestId(self.next_id);
         self.next_id += 1;
-        self.deferred.insert(id, Deferred { from, header });
+        let fingerprint = self.answering.as_ref().and_then(|a| a.fingerprint.clone());
+        self.deferred.insert(
+            id,
+            Deferred {
+                from,
+                header,
+                fingerprint,
+            },
+        );
         id
     }
 
@@ -753,6 +954,8 @@ impl Node {
 
     /// A UDP payload arrived from `from`.
     pub fn handle_datagram(&mut self, now: Instant, from: SocketAddr, data: &[u8]) {
+        self.now = Some(now);
+        self.prune_cache(now);
         for r in receive(data, self.cfg.interface) {
             match r {
                 Received::Delivered(d) => self.on_delivered(now, from, *d),
@@ -788,6 +991,9 @@ impl Node {
                 from,
                 why: Dropped::Message(Discard::TooShort),
             });
+            return;
+        }
+        if self.duplicate(from, &b.header, None) {
             return;
         }
         self.reply_with(from, &b.header, b.cause, b.offending_ie);
@@ -852,6 +1058,21 @@ impl Node {
     }
 
     fn on_delivered(&mut self, now: Instant, from: SocketAddr, d: Delivered) {
+        let fingerprint = is_request(d.message.message_type())
+            .then(|| d.message.encode().ok())
+            .flatten();
+        if self.duplicate(from, &d.message.header, fingerprint.as_deref()) {
+            return;
+        }
+        self.answering = Some(Answering {
+            key: (from, d.message.header.seq.get(), d.message.message_type()),
+            fingerprint,
+        });
+        self.dispatch(now, from, d);
+        self.answering = None;
+    }
+
+    fn dispatch(&mut self, now: Instant, from: SocketAddr, d: Delivered) {
         if !d.findings.is_empty() {
             self.event(Event::Findings {
                 from,
@@ -941,12 +1162,17 @@ impl Node {
                         });
                     }
                     _ if is_session_related(t) => {
-                        let id = is_request(t).then(|| self.defer(from, header));
-                        self.event(Event::Session {
-                            id,
-                            peer,
-                            delivered: Box::new(d),
-                        });
+                        self.scan_load(now, idx, &d.message.body);
+                        if is_request(t) {
+                            let id = self.defer(from, header);
+                            self.event(Event::Session {
+                                id: Some(id),
+                                peer,
+                                delivered: Box::new(d),
+                            });
+                        } else {
+                            self.on_response(now, from, d);
+                        }
                     }
                     _ => self.event(Event::Discarded {
                         from,
@@ -1003,9 +1229,11 @@ impl Node {
             },
             aliases,
             next_hb: now + self.cfg.heartbeat.interval,
-            hb: None,
             missed: 0,
             release_deadline: None,
+            load: PeerLoad::default(),
+            sent_lci: None,
+            sent_oci: None,
         });
         replaced
     }
@@ -1063,17 +1291,21 @@ impl Node {
         header: Header,
         r: &HeartbeatResponse,
     ) {
-        let Some(i) = self
-            .assoc_idx(from.ip())
-            .filter(|&i| self.assocs[i].hb.is_some_and(|(s, _)| s == header.seq))
-        else {
+        let waiting = self.assoc_idx(from.ip()).and_then(|i| {
+            let ip = self.assocs[i].info.peer.ip();
+            self.pending
+                .iter()
+                .position(|p| p.kind == RequestKind::Heartbeat && p.ip == ip && p.seq == header.seq)
+                .map(|k| (i, k))
+        });
+        let Some((i, k)) = waiting else {
             self.event(Event::Discarded {
                 from,
                 why: Dropped::UnexpectedResponse(2),
             });
             return;
         };
-        self.assocs[i].hb = None;
+        self.pending.remove(k);
         self.assocs[i].missed = 0;
         self.assocs[i].next_hb = now + self.cfg.heartbeat.interval;
         match self.verdict(i, r.recovery_time_stamp.0) {
@@ -1293,57 +1525,407 @@ impl Node {
             seq,
             Body::HeartbeatRequest(HeartbeatRequest::new(self.rts())),
         );
-        self.assocs[idx].hb = Some((seq, now + self.cfg.heartbeat.timeout));
-        self.send(to, &m);
+        // a Heartbeat Request is a request like the others: T1/N1 apply, and it counts as missed when they run out
+        match self.queue_request(now, to, RequestKind::Heartbeat, &m) {
+            Ok(data) => self.out.push_back(Output::Send { to, data }),
+            Err(e) => self.event(Event::SendFailed {
+                to,
+                error: e.to_string(),
+            }),
+        }
     }
 
-    /// Time has passed: send due Heartbeat Requests, count the missed ones, expire requests that got no answer.
+    /// Time has passed: send due Heartbeat Requests, retransmit the requests whose T1 ran out, give up on those that used up N1,
+    /// end overloads whose period of validity is over.
     pub fn handle_timeout(&mut self, now: Instant) {
-        let limit = self.cfg.heartbeat.miss_limit;
+        self.now = Some(now);
+        self.prune_cache(now);
         let mut i = 0;
         while i < self.assocs.len() {
             if self.assocs[i].release_deadline.is_some_and(|d| now >= d) {
                 self.remove_assoc(i, DownReason::GracefulReleaseExpired);
                 continue;
             }
-            match self.assocs[i].hb {
-                Some((_, deadline)) if now >= deadline => {
-                    self.assocs[i].hb = None;
-                    self.assocs[i].missed += 1;
-                    if self.assocs[i].missed >= limit {
-                        let peer = self.assocs[i].info.peer;
-                        self.event(Event::PathFailure { peer });
-                        self.remove_assoc(i, DownReason::PathFailure);
-                        continue;
-                    }
-                    self.send_heartbeat(now, i);
-                }
-                None if now >= self.assocs[i].next_hb => {
-                    self.assocs[i].next_hb = now + self.cfg.heartbeat.interval;
-                    self.send_heartbeat(now, i);
-                }
-                _ => {}
+            if self.assocs[i].load.expire(now) {
+                let peer = self.assocs[i].info.peer;
+                self.event(Event::OverloadEnded {
+                    peer,
+                    expired: true,
+                });
+            }
+            let ip = self.assocs[i].info.peer.ip();
+            if !self.heartbeat_pending(ip) && now >= self.assocs[i].next_hb {
+                self.assocs[i].next_hb = now + self.cfg.heartbeat.interval;
+                self.send_heartbeat(now, i);
             }
             i += 1;
         }
+        // retransmissions (clause 6.4): the same octets, every T1, at most N1 times; then the transfer is unsuccessful
+        let mut given_up = Vec::new();
         let mut k = 0;
         while k < self.pending.len() {
-            if now >= self.pending[k].deadline {
-                let p = self.pending.remove(k);
-                if p.kind == RequestKind::AssociationSetup {
-                    self.event(Event::AssociationSetupFailed {
-                        peer: p.to,
-                        reason: SetupFailure::TimedOut,
-                    });
-                } else {
-                    self.event(Event::RequestFailed {
-                        peer: p.to,
-                        kind: p.kind,
-                        failure: Failure::TimedOut,
-                    });
-                }
-            } else {
+            let p = &mut self.pending[k];
+            if now < p.next_retry {
                 k += 1;
+            } else if p.retries < self.cfg.n1 {
+                p.retries += 1;
+                p.next_retry = now + self.cfg.t1;
+                let (to, data) = (p.to, p.wire.clone());
+                self.out.push_back(Output::Send { to, data });
+                k += 1;
+            } else {
+                given_up.push(self.pending.remove(k));
+            }
+        }
+        for p in given_up {
+            self.give_up(now, p);
+        }
+    }
+
+    /// A request used up its retransmissions.
+    fn give_up(&mut self, now: Instant, p: Pending) {
+        match p.kind {
+            RequestKind::Heartbeat => {
+                let Some(i) = self.assoc_idx(p.ip) else {
+                    return;
+                };
+                self.assocs[i].missed += 1;
+                if self.assocs[i].missed >= self.cfg.heartbeat.miss_limit {
+                    let peer = self.assocs[i].info.peer;
+                    self.event(Event::PathFailure { peer });
+                    self.remove_assoc(i, DownReason::PathFailure);
+                } else {
+                    self.send_heartbeat(now, i);
+                }
+            }
+            RequestKind::AssociationSetup => self.event(Event::AssociationSetupFailed {
+                peer: p.to,
+                reason: SetupFailure::TimedOut,
+            }),
+            kind => self.event(Event::RequestFailed {
+                peer: p.to,
+                kind,
+                failure: Failure::TimedOut,
+            }),
+        }
+    }
+}
+
+/// How a session related request is sent ([`Node::send_session_request`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SendOptions {
+    /// The relative message priority for the header (clause 7.2.2.4.1, 0 highest, 15 lowest); `None`: the MP flag is not set. Whether
+    /// to use it is operator policy (clause 6.2.4.5.2).
+    pub priority: Option<Priority>,
+    /// How important the request is if the peer asks for a traffic reduction (clause 6.2.4.5.1).
+    pub class: Class,
+}
+
+/// A session related request to send ([`Node::send_session_request`], [`Node::send_session_requests`]).
+#[derive(Debug, Clone)]
+pub struct SessionRequest {
+    /// The SEID the peer chose for the session, or 0 if it has none yet (a Session Establishment Request always has 0, clause
+    /// 7.2.2.4.2).
+    pub seid: Seid,
+    pub body: Body,
+    pub options: SendOptions,
+}
+
+impl SessionRequest {
+    pub fn new(seid: Seid, body: Body) -> Self {
+        SessionRequest {
+            seid,
+            body,
+            options: SendOptions::default(),
+        }
+    }
+
+    /// Set the message priority of the header.
+    pub fn priority(mut self, p: Priority) -> Self {
+        self.options.priority = Some(p);
+        self
+    }
+
+    /// Set the class for message throttling.
+    pub fn class(mut self, c: Class) -> Self {
+        self.options.class = c;
+        self
+    }
+}
+
+impl Node {
+    // ---- session requests, bundling ----
+
+    /// Send a session related request to an associated peer (a CP function sends Session Establishment, Modification and Deletion
+    /// Requests, a UP function Session Report Requests). The request is queued like the others: it is retransmitted every T1, at
+    /// most N1 times, and ends as [`Event::Response`] (with [`RequestKind::Session`]) or [`Event::RequestFailed`].
+    ///
+    /// A CP function **throttles** the request if the peer asked for a traffic reduction (Overload Control, clause 6.2.4.4): the
+    /// request is not sent and [`NodeError::Throttled`] says so. A UP function includes its Load/Overload Control Information.
+    pub fn send_session_request(
+        &mut self,
+        now: Instant,
+        peer: IpAddr,
+        req: SessionRequest,
+    ) -> Result<SeqNo, NodeError> {
+        let idx = self.established(peer)?;
+        let (seq, _, wire) = self.prepare_session(now, idx, req)?;
+        let to = self.assocs[idx].info.peer;
+        self.out.push_back(Output::Send { to, data: wire });
+        Ok(seq)
+    }
+
+    /// Send several session related requests to one peer. If both sides announced the BUNDL feature they travel bundled in as few UDP
+    /// payloads as [`Config::max_bundle_len`] allows (clause 6.5), otherwise one by one. Each request has its own sequence number and
+    /// outcome and is retransmitted on its own. The results are in the order of `reqs`.
+    pub fn send_session_requests(
+        &mut self,
+        now: Instant,
+        peer: IpAddr,
+        reqs: Vec<SessionRequest>,
+    ) -> Result<Vec<Result<SeqNo, NodeError>>, NodeError> {
+        let idx = self.established(peer)?;
+        let to = self.assocs[idx].info.peer;
+        let mut results = Vec::with_capacity(reqs.len());
+        let mut accepted: Vec<(Message, Vec<u8>)> = Vec::new();
+        for req in reqs {
+            match self.prepare_session(now, idx, req) {
+                Ok((seq, msg, wire)) => {
+                    results.push(Ok(seq));
+                    accepted.push((msg, wire));
+                }
+                Err(e) => results.push(Err(e)),
+            }
+        }
+        if !self.bundling_enabled(peer) {
+            for (_, data) in accepted {
+                self.out.push_back(Output::Send { to, data });
+            }
+            return Ok(results);
+        }
+        let mut group: Vec<(Message, Vec<u8>)> = Vec::new();
+        let mut len = 0;
+        for item in accepted {
+            if !group.is_empty() && len + item.1.len() > self.cfg.max_bundle_len {
+                self.send_group(to, std::mem::take(&mut group));
+                len = 0;
+            }
+            len += item.1.len();
+            group.push(item);
+        }
+        self.send_group(to, group);
+        Ok(results)
+    }
+
+    fn send_group(&mut self, to: SocketAddr, group: Vec<(Message, Vec<u8>)>) {
+        let bundle = match group.as_slice() {
+            [] => return,
+            [(_, one)] => Some(one.clone()),
+            many => {
+                let msgs: Vec<Message> = many.iter().map(|(m, _)| m.clone()).collect();
+                encode_bundle(&msgs).ok()
+            }
+        };
+        match bundle {
+            Some(data) => self.out.push_back(Output::Send { to, data }),
+            // cannot happen for messages that encoded alone; fall back to separate payloads
+            None => {
+                for (_, data) in group {
+                    self.out.push_back(Output::Send { to, data });
+                }
+            }
+        }
+    }
+
+    /// May session related messages to `peer` be bundled: both sides announced the BUNDL feature (clause 6.5).
+    pub fn bundling_enabled(&self, peer: IpAddr) -> bool {
+        let Some(i) = self.assoc_idx(peer) else {
+            return false;
+        };
+        let f = &self.assocs[i].info.features;
+        match self.cfg.role {
+            Role::ControlPlane => {
+                self.cfg.cp_features.contains(CpFunctionFeatures::BUNDL)
+                    && f.up
+                        .as_ref()
+                        .is_some_and(|u| u.contains(UpFunctionFeatures::BUNDL))
+            }
+            Role::UserPlane => {
+                self.cfg.up_features.contains(UpFunctionFeatures::BUNDL)
+                    && f.cp
+                        .as_ref()
+                        .is_some_and(|c| c.contains(CpFunctionFeatures::BUNDL))
+            }
+        }
+    }
+
+    /// Check, throttle, number and queue one session request; the caller sends the returned octets.
+    fn prepare_session(
+        &mut self,
+        now: Instant,
+        idx: usize,
+        req: SessionRequest,
+    ) -> Result<(SeqNo, Message, Vec<u8>), NodeError> {
+        let SessionRequest {
+            seid,
+            mut body,
+            options,
+        } = req;
+        let t = body.message_type();
+        if !(is_session_related(t) && is_request(t)) {
+            return Err(NodeError::NotASessionRequest(t));
+        }
+        let allowed = match self.cfg.role {
+            Role::ControlPlane => matches!(t, 50 | 52 | 54),
+            Role::UserPlane => t == 56,
+        };
+        if !allowed {
+            return Err(NodeError::WrongRole(self.cfg.role));
+        }
+        let to = self.assocs[idx].info.peer;
+        if self.cfg.role == Role::ControlPlane {
+            let load = &mut self.assocs[idx].load;
+            let reduction = load.reduction(now);
+            if !load.admit(now, options.class) {
+                return Err(NodeError::Throttled {
+                    peer: to.ip(),
+                    reduction,
+                });
+            }
+        }
+        self.attach_load_information(to.ip(), &mut body);
+        let seq = self.next_seq();
+        let mut msg = Message::session(seid, seq, body);
+        msg.header.priority = options.priority;
+        let wire = self.queue_request(now, to, RequestKind::Session(t), &msg)?;
+        Ok((seq, msg, wire))
+    }
+
+    // ---- load and overload control ----
+
+    /// UP function: report the current load, 0 to 100 percent (clause 6.2.3). It is advertised to the CP functions from the next
+    /// message that can carry it. A change smaller than [`Config::load_min_step`] is not advertised (returns false).
+    pub fn set_load(&mut self, metric: u8) -> bool {
+        self.advertiser.set_load(metric)
+    }
+
+    /// UP function: ask the CP functions to reduce their requests by `reduction` percent for `validity` (clause 6.2.4); call it
+    /// again before `validity` runs out to extend. See [`LoadAdvertiser::set_overload`].
+    pub fn set_overload(&mut self, reduction: u8, validity: Duration, node_scope: bool) {
+        self.advertiser
+            .set_overload(reduction, validity, node_scope);
+    }
+
+    /// UP function: the overload is over (advertises a reduction of 0).
+    pub fn clear_overload(&mut self) {
+        self.advertiser.clear_overload();
+    }
+
+    /// What this node advertises.
+    pub fn advertised(&self) -> &LoadAdvertiser {
+        &self.advertiser
+    }
+
+    /// What the UP function `peer` said about its load, and the statistics of the throttle towards it (CP function).
+    pub fn peer_load(&self, peer: IpAddr) -> Option<&PeerLoad> {
+        self.assoc_idx(peer).map(|i| &self.assocs[i].load)
+    }
+
+    /// UP function: add the Load and Overload Control Information to a message that can carry it (Session Establishment, Modification
+    /// and Deletion Responses and the Session Report Request), as [`Config::load_inclusion`] says. [`Node::send_session_request`]
+    /// does this by itself; the application calls it for the responses it builds. Information that is already in the message is left.
+    pub fn attach_load_information(&mut self, peer: IpAddr, body: &mut Body) {
+        if self.cfg.role != Role::UserPlane {
+            return;
+        }
+        let (lci, oci) = match body {
+            Body::SessionEstablishmentResponse(r) => (
+                &mut r.load_control_information,
+                &mut r.overload_control_information,
+            ),
+            Body::SessionModificationResponse(r) => (
+                &mut r.load_control_information,
+                &mut r.overload_control_information,
+            ),
+            Body::SessionDeletionResponse(r) => (
+                &mut r.load_control_information,
+                &mut r.overload_control_information,
+            ),
+            Body::SessionReportRequest(r) => (
+                &mut r.load_control_information,
+                &mut r.overload_control_information,
+            ),
+            _ => return,
+        };
+        let Some(idx) = self.assoc_idx(peer) else {
+            return;
+        };
+        let a = &mut self.assocs[idx];
+        let every = self.cfg.load_inclusion == Inclusion::EveryMessage;
+        if lci.is_none()
+            && let Some(l) = self.advertiser.lci()
+        {
+            let seq = l.load_control_sequence_number.0;
+            if every || a.sent_lci != Some(seq) {
+                *lci = Some(l);
+                a.sent_lci = Some(seq);
+            }
+        }
+        if oci.is_none()
+            && let Some(o) = self.advertiser.oci()
+        {
+            let seq = o.overload_control_sequence_number.0;
+            if every || a.sent_oci != Some(seq) {
+                *oci = Some(o);
+                a.sent_oci = Some(seq);
+            }
+        }
+    }
+
+    /// CP function: take the Load/Overload Control Information of a message from a UP function.
+    fn scan_load(&mut self, now: Instant, idx: usize, body: &Body) {
+        let (lci, oci) = match body {
+            Body::SessionEstablishmentResponse(r) => {
+                (&r.load_control_information, &r.overload_control_information)
+            }
+            Body::SessionModificationResponse(r) => {
+                (&r.load_control_information, &r.overload_control_information)
+            }
+            Body::SessionDeletionResponse(r) => {
+                (&r.load_control_information, &r.overload_control_information)
+            }
+            Body::SessionReportRequest(r) => {
+                (&r.load_control_information, &r.overload_control_information)
+            }
+            _ => return,
+        };
+        if self.cfg.role != Role::ControlPlane {
+            return;
+        }
+        let peer = self.assocs[idx].info.peer;
+        if let Some(l) = lci
+            && self.assocs[idx].load.on_lci(l)
+        {
+            self.event(Event::LoadUpdated {
+                peer,
+                sequence: l.load_control_sequence_number.0,
+                metric: l.load_metric.percent(),
+            });
+        }
+        if let Some(o) = oci {
+            match self.assocs[idx].load.on_oci(now, o) {
+                OverloadChange::Applied(info) => self.event(Event::OverloadUpdated {
+                    peer,
+                    sequence: info.sequence,
+                    reduction: info.reduction,
+                    valid_for: info.valid_until.map(|t| t.saturating_duration_since(now)),
+                    node_scope: info.node_scope,
+                }),
+                OverloadChange::Ended => self.event(Event::OverloadEnded {
+                    peer,
+                    expired: false,
+                }),
+                OverloadChange::Ignored | OverloadChange::Quiet => {}
             }
         }
     }

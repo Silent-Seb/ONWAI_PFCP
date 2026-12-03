@@ -31,10 +31,8 @@ impl Role {
 pub struct HeartbeatConfig {
     /// Time between Heartbeat Requests to a peer.
     pub interval: Duration,
-    /// How long a Heartbeat Request may stay unanswered before it counts as missed. (Step 10 replaces this by the T1/N1 retransmission
-    /// of clause 6.4: a request that exhausted its retransmissions is one miss.)
-    pub timeout: Duration,
-    /// This many missed Heartbeat Requests in a row mean the path is down: the association is deleted.
+    /// This many Heartbeat Requests in a row that got no response, each after its T1/N1 retransmissions ([`Config::t1`],
+    /// [`Config::n1`], clause 6.4), mean the path is down: the association is deleted.
     pub miss_limit: u32,
 }
 
@@ -42,8 +40,7 @@ impl Default for HeartbeatConfig {
     fn default() -> Self {
         HeartbeatConfig {
             interval: Duration::from_secs(30),
-            timeout: Duration::from_secs(5),
-            miss_limit: 3,
+            miss_limit: 1,
         }
     }
 }
@@ -63,8 +60,23 @@ pub struct Config {
     pub cp_features: CpFunctionFeatures,
     pub up_features: UpFunctionFeatures,
     pub heartbeat: HeartbeatConfig,
-    /// How long a request other than a Heartbeat Request may stay unanswered before the procedure fails. (Replaced by T1/N1 in step 10.)
-    pub response_timeout: Duration,
+    /// T1 of clause 6.4: how long to wait for the response to a request before retransmitting it. Implementation specific in the
+    /// specification; the default is 3 s, as for the GTP control plane.
+    pub t1: Duration,
+    /// N1 of clause 6.4: how many times a request is retransmitted before the transfer is reported as unsuccessful ("if the total
+    /// number of retry attempts is less than N1 times"). The request is thus sent at most `1 + n1` times and the failure is reported
+    /// `(1 + n1) × t1` after the first transmission. Default 3.
+    pub n1: u32,
+    /// How long the response to a request is kept to answer retransmissions of that request again instead of processing them twice
+    /// (clause 6.4). Set it above `(1 + n1) × t1` of the peers. Default 30 s.
+    pub response_cache_ttl: Duration,
+    /// The largest UDP payload of bundled messages (clause 6.5); bundles are split to fit. Default 1400 octets.
+    pub max_bundle_len: usize,
+    /// How a UP function includes its Load/Overload Control Information (clauses 6.2.3.3.3 and 6.2.4.3.3).
+    pub load_inclusion: crate::Inclusion,
+    /// A UP function advertises a new load metric only if it moved by at least this many percentage points (clause 6.2.3.3.2.2: 5 or
+    /// more is reasonable). Default 5.
+    pub load_min_step: u8,
     /// The port to send requests to unless told otherwise: 8805 (clause 4.2.2).
     pub pfcp_port: u16,
     /// CP role: accept Association Setup Requests that a UP function initiates (clause 6.2.6.3; optional for a CP function).
@@ -93,7 +105,12 @@ impl Config {
             cp_features: CpFunctionFeatures::new(),
             up_features: UpFunctionFeatures::new(),
             heartbeat: HeartbeatConfig::default(),
-            response_timeout: Duration::from_secs(5),
+            t1: Duration::from_secs(3),
+            n1: 3,
+            response_cache_ttl: Duration::from_secs(30),
+            max_bundle_len: 1400,
+            load_inclusion: crate::Inclusion::default(),
+            load_min_step: 5,
             pfcp_port: pfcp_msg::wire::PFCP_PORT,
             accept_up_initiated_setup: true,
             uupsi: false,

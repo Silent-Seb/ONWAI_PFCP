@@ -261,7 +261,17 @@ fn an_unanswered_setup_times_out_and_a_version_mismatch_is_reported() {
         NodeError::AlreadyPending(RequestKind::AssociationSetup)
     );
     pump(now, &mut cp, &mut up, true, true); // everything is lost
-    let later = now + cp.node.config().response_timeout;
+    let (timer1, n1) = (cp.node.config().t1, cp.node.config().n1);
+    // N1 retransmissions, T1 apart, then T1 more and the procedure fails
+    let mut later = now;
+    for _ in 0..n1 {
+        later += timer1;
+        assert_eq!(cp.node.poll_timeout(), Some(later));
+        cp.node.handle_timeout(later);
+        pump(later, &mut cp, &mut up, true, true);
+        assert!(cp.take().is_empty());
+    }
+    later += timer1;
     assert_eq!(cp.node.poll_timeout(), Some(later));
     cp.node.handle_timeout(later);
     pump(later, &mut cp, &mut up, true, true);
@@ -332,13 +342,15 @@ fn heartbeats_are_sent_answered_and_a_silent_peer_is_a_path_failure() {
     let mut t = t1 + hb.interval;
     cp.node.handle_timeout(t);
     pump(t, &mut cp, &mut up, false, true);
-    for miss in 0..hb.miss_limit {
-        t += hb.timeout;
+    let (timer1, n1) = (cp.node.config().t1, cp.node.config().n1);
+    // a miss is a Heartbeat Request that stayed unanswered through N1 retransmissions
+    for step in 0..hb.miss_limit * (n1 + 1) {
+        t += timer1;
         cp.node.handle_timeout(t);
         pump(t, &mut cp, &mut up, false, true);
         let ev = cp.take();
-        if miss + 1 < hb.miss_limit {
-            assert!(ev.is_empty(), "miss {miss}: {ev:?}");
+        if step + 1 < hb.miss_limit * (n1 + 1) {
+            assert!(ev.is_empty(), "step {step}: {ev:?}");
         } else {
             assert!(
                 ev.iter().any(|e| matches!(e, Event::PathFailure { .. })),
