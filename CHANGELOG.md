@@ -46,3 +46,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 12, `onwai-pfcp-udp`:** the tokio `Endpoint` (futures for requests, event stream, `with_node`, `Impairment` for lost datagrams) and the simulators `smf_sim` / `upf_sim`
   (N4) and `sgwc_sim` / `sgwu_sim` (Sxa); `tools/run_simulators.sh` and a CI step run them against each other; 6 loopback tests incl. retransmission with dropped datagrams, restart
   detection and IPv6. **Changed:** `onwai_pfcp::Event::RequestFailed` has a `seq` field.
+- **Step 13, verification:** scapy-built vectors (`tools/gen_scapy_vectors.py`, `tests/vectors.rs`), Wireshark and scapy checks of the library's own capture (`dump_pcap`,
+  `tools/check_wireshark.py`, `tools/check_scapy.py`; the first is a CI step), the capture workflow (`tools/extract_pcap_pfcp.py`, `decode_capture`, `tests/captures.rs`) and
+  `docs/testing.md`.

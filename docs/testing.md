@@ -1,0 +1,57 @@
+# How the library is checked
+
+A codec that is only tested against itself can be wrong in a consistent way. These layers say how each is avoided; the last section says
+what is *not* covered.
+
+| Layer | Where | What it proves |
+|---|---|---|
+| Hand vectors from the figures of TS 29.244 | `crates/pfcp-ie/tests/step3..6.rs`, `crates/pfcp-wire` unit tests | each leaf IE and the header decode the octets that the clause's figure shows (written by hand, not by our encoder) |
+| Spec-model checks | `crates/pfcp-ie/tests/model.rs`, `crates/xtask/tests/` | type values, names, feature bits and message/IE tables agree with the specification tables |
+| Round trips | `crates/pfcp-ie/tests/model.rs`, `crates/pfcp-msg/tests/generated.rs` | every IE and message, fully populated or random, decodes and re-encodes to the same octets; no panic on damaged input |
+| **scapy vectors** | `crates/pfcp-msg/tests/vectors.rs`, `vectors/scapy.txt` | messages **built by scapy's PFCP layer** (an independent implementation) decode here without findings, mean what they were built to mean, and the IEs we would send are exactly the IEs received |
+| **Wireshark** | `tools/check_wireshark.py` | Wireshark's PFCP dissector (4.6.9) reads everything the library writes in a whole simulated session: nothing malformed, no expert warning, the same message types, sequence numbers, SEIDs and IE types (grouped IEs included) as an independent reading of the octets, and the same values (TEIDs, volumes, metrics, message priority) |
+| **scapy as reader** | `tools/check_scapy.py` | scapy parses everything the library writes and rebuilds the same octets (it has no class for S-NSSAI, IE type 257, and shows it as raw) |
+| Capture regression | `crates/pfcp-msg/tests/captures.rs`, `tests/captures/*.txt` | every captured datagram decodes and loses nothing; the library's own capture also has no findings and re-encodes byte for byte |
+| Behaviour | `crates/onwai-pfcp/tests/`, `crates/onwai-pfcp-udp/tests/` | procedures with a simulated clock and lossy network; the same on real sockets |
+
+## Running the oracles
+
+```text
+python3 -I tools/check_wireshark.py                      # needs tshark; builds the capture itself (exit 77: no tshark)
+PYTHONPATH=<unzipped scapy> python3 tools/check_scapy.py # needs scapy 2.8.0 (the PyPI wheel unzipped; the host has no pip)
+PYTHONPATH=<unzipped scapy> python3 tools/gen_scapy_vectors.py > crates/pfcp-msg/tests/vectors/scapy.txt
+cargo run -p onwai-pfcp --example dump_pcap -- out.pcap  # the library's own capture
+cargo run -p pfcp-msg --example decode_capture -- crates/pfcp-msg/tests/captures/sim_n4.txt
+```
+
+CI runs `check_wireshark.py` (it installs `tshark`); scapy is only needed to *regenerate* vectors, and the vectors are committed.
+scapy is GPL-2.0: it is run, its output (octets) is committed, no code is copied.
+
+## What the oracles found
+
+* **scapy 2.8.0 numbers PDN Type from 0** (`0 = IPv4`); Table 8.2.79-1 starts at 1. The generator writes the number, and the finding is
+  noted in `tools/gen_scapy_vectors.py`. The library follows the specification.
+* **Wireshark reuses `pfcp.seid`** for the header and for F-SEID IEs, and `pfcp.mp` holds the message *priority*, not the flag; the check
+  script knows both.
+* No defect of this library was found by either oracle: all 26 messages of the simulated session and all 16 scapy messages pass.
+  (Earlier layers did find things: `Bitmap` equality, in step 11; Precedence and QER not existing on Sxa.)
+
+## Real traces
+
+There are **none yet**. No public PFCP capture could be found (the Wireshark sample captures page has none; the dissector's own test
+suite builds its traffic with scapy), so every oracle above is a *library* oracle, not a field one. Captures of 4G CUPS (Sxa/Sxb) and
+5G N4 from a lab are the missing piece, and especially for the points marked **verify** in the IE documentation (Redirect Information
+"Port" form, IP Address and Port Number Replacement flag octets, L2TP Proxy Authen ID width), which the specification leaves
+ambiguous and only a real implementation settles. To add one:
+
+```text
+editcap -F pcap in.pcapng in.pcap                         # if it is pcapng
+python3 -I tools/extract_pcap_pfcp.py in.pcap --interface N4 \
+    --replace 203.0.113.7=192.0.2.1 --replace-text internetx=internet > crates/pfcp-msg/tests/captures/NAME.txt
+cargo test -p pfcp-msg --test captures                    # decodes, loses nothing
+cargo run -p pfcp-msg --example decode_capture -- crates/pfcp-msg/tests/captures/NAME.txt
+python3 -I tools/check_wireshark.py in.pcap               # does Wireshark agree on its structure
+```
+
+The extract script lists the ASCII strings that remain in the payloads: read them before committing (operator names, subscriber
+identifiers, product names; the repository never names other 5G core projects, say "other public traces").

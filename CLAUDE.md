@@ -34,7 +34,7 @@ Rust library for PFCP (TS 29.244 Rel-20 v20.1.0): the control-plane / user-plane
 - CI (`.github/workflows/ci.yml`): `permissions: contents: read`, third-party actions pinned to a commit hash (look up with
   `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`).
 - Commit trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
-- Python tools run as `python3 -I`, stdlib only; the host has no pip (an oracle such as scapy is installed by unzipping its wheel into the
+- Python tools run as `python3 -I`, stdlib only (`tools/check_scapy.py` and `gen_scapy_vectors.py` are the exception: they import scapy, so no `-I`); the host has no pip (an oracle such as scapy is installed by unzipping its wheel into the
   scratchpad, and is only needed to regenerate vectors, never to run the tests).
 
 ## Facts worth knowing
