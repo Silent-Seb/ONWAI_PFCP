@@ -37,7 +37,7 @@ fn pinned() -> BTreeMap<String, String> {
 #[test]
 fn committed_files_match_the_pinned_hashes() {
     let pins = pinned();
-    assert_eq!(pins.len(), 3);
+    assert_eq!(pins.len(), 4);
     for (name, want) in pins {
         let (bytes, _) = load(&name);
         let got: String = Sha256::digest(&bytes)

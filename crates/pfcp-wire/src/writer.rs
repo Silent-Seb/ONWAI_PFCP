@@ -85,14 +85,28 @@ impl Writer {
         self.tlv(ie_type, Some(enterprise_id), body)
     }
 
-    pub(crate) fn tlv<F>(
+    /// Like [`Writer::ie`] for a body that fails with its own error type (it must be convertible from [`WireError`]); a failing body
+    /// leaves nothing behind. This is what the IE codecs use.
+    pub fn ie_try<E, F>(&mut self, ie_type: u16, body: F) -> Result<(), E>
+    where
+        E: From<WireError>,
+        F: FnOnce(&mut Writer) -> Result<(), E>,
+    {
+        if ie_type >= VENDOR_IE_TYPE_MIN {
+            return Err(WireError::VendorMismatch { ie_type }.into());
+        }
+        self.tlv(ie_type, None, body)
+    }
+
+    pub(crate) fn tlv<E, F>(
         &mut self,
         ie_type: u16,
         enterprise_id: Option<u16>,
         body: F,
-    ) -> Result<(), WireError>
+    ) -> Result<(), E>
     where
-        F: FnOnce(&mut Writer) -> Result<(), WireError>,
+        E: From<WireError>,
+        F: FnOnce(&mut Writer) -> Result<(), E>,
     {
         let start = self.buf.len();
         self.put_u16(ie_type);
@@ -116,7 +130,8 @@ impl Writer {
                     what: "IE length",
                     value: n as u64,
                     max: u64::from(u16::MAX),
-                })
+                }
+                .into())
             }
         }
     }

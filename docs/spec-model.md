@@ -1,13 +1,14 @@
 # The extracted spec model (`specs/model/`)
 
 `tools/extract_29244_model.py <29244-k10.docx> specs/model [--toml=codegen/spec-source.toml] [--check]` reads the Word document
-(stdlib only: `zipfile` + `xml.etree`, run as `python3 -I`) and writes three deterministic JSON files. They hold **structure only**
+(stdlib only: `zipfile` + `xml.etree`, run as `python3 -I`) and writes four deterministic JSON files. They hold **structure only**
 (names, numbers, M/C/O letters, X marks); the explanatory text of the specification is neither stored nor copied.
 
 | File | Source | Content |
 |---|---|---|
 | `message_types.json` | Table 7.3-1 | `{type, name, appl{sxa,sxb,sxc,n4,n4mb}}` for 25 messages plus Reserved |
 | `ie_types.json` | Table 8.1.2-1 | `{type, name, ref, fixed_octets}` for IE type values 0-408 (406 defined) |
+| `features.json` | Tables 8.2.25-1 and 8.2.58-1 | the UP / CP Function Features bits: `{octet, bit, name, interfaces, mo}` (90 and 11 rows); `pfcp-ie` checks its hand-written bit lists against it |
 | `tables.json` | Tables 7.4.x and 7.5.x | 24 message tables, 123 grouped-IE tables (`kind`), rows with `p`, `ie` (resolved IE type), `multi`, `appl`, `see`, `cont` |
 
 Rows and how they are read:

@@ -1,0 +1,1004 @@
+{
+ "up": [
+  {
+   "octet": 5,
+   "bit": 1,
+   "name": "BUCP",
+   "interfaces": [
+    "sxa",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 2,
+   "name": "DDND",
+   "interfaces": [
+    "sxa"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 3,
+   "name": "DLBD",
+   "interfaces": [
+    "sxa",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 4,
+   "name": "TRST",
+   "interfaces": [
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 5,
+   "name": "FTUP",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "n4"
+   ],
+   "mo": "M"
+  },
+  {
+   "octet": 5,
+   "bit": 6,
+   "name": "PFDM",
+   "interfaces": [
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 7,
+   "name": "HEEU",
+   "interfaces": [
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 8,
+   "name": "TREU",
+   "interfaces": [
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 6,
+   "bit": 1,
+   "name": "EMPU",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "n4"
+   ],
+   "mo": "M"
+  },
+  {
+   "octet": 6,
+   "bit": 2,
+   "name": "PDIU",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 6,
+   "bit": 3,
+   "name": "UDBC",
+   "interfaces": [
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 6,
+   "bit": 4,
+   "name": "QUOAC",
+   "interfaces": [
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 6,
+   "bit": 5,
+   "name": "TRACE",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 6,
+   "bit": 6,
+   "name": "FRRT",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 6,
+   "bit": 7,
+   "name": "PFDE",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 6,
+   "bit": 8,
+   "name": "EPFAR",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 7,
+   "bit": 1,
+   "name": "DPDRA",
+   "interfaces": [
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 7,
+   "bit": 2,
+   "name": "ADPDP",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 7,
+   "bit": 3,
+   "name": "UEIP",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 7,
+   "bit": 4,
+   "name": "SSET",
+   "interfaces": [
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 7,
+   "bit": 5,
+   "name": "MNOP",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 7,
+   "bit": 6,
+   "name": "MTE",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 7,
+   "bit": 7,
+   "name": "BUNDL",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 7,
+   "bit": 8,
+   "name": "GCOM",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 8,
+   "bit": 1,
+   "name": "MPAS",
+   "interfaces": [
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 8,
+   "bit": 2,
+   "name": "RTTL",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 8,
+   "bit": 3,
+   "name": "VTIME",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 8,
+   "bit": 4,
+   "name": "NORP",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 8,
+   "bit": 5,
+   "name": "IPTV",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 8,
+   "bit": 6,
+   "name": "IP6PL",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 8,
+   "bit": 7,
+   "name": "TSN",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 8,
+   "bit": 8,
+   "name": "MPTCP",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 9,
+   "bit": 1,
+   "name": "ATSSS-LL",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 9,
+   "bit": 2,
+   "name": "QFQM",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 9,
+   "bit": 3,
+   "name": "GPQM",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 9,
+   "bit": 4,
+   "name": "MT-EDT",
+   "interfaces": [
+    "sxa"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 9,
+   "bit": 5,
+   "name": "CIOT",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 9,
+   "bit": 6,
+   "name": "ETHAR",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 9,
+   "bit": 7,
+   "name": "DDDS",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 9,
+   "bit": 8,
+   "name": "RDS",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 10,
+   "bit": 1,
+   "name": "RTTWP",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 10,
+   "bit": 2,
+   "name": "QUASF",
+   "interfaces": [
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 10,
+   "bit": 3,
+   "name": "NSPOC",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 10,
+   "bit": 4,
+   "name": "L2TP",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 10,
+   "bit": 5,
+   "name": "UPBER",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 10,
+   "bit": 6,
+   "name": "RESPS",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 10,
+   "bit": 7,
+   "name": "IPREP",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 10,
+   "bit": 8,
+   "name": "DNSTS",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 11,
+   "bit": 1,
+   "name": "DRQOS",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 11,
+   "bit": 2,
+   "name": "MBSN4",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 11,
+   "bit": 3,
+   "name": "PSUPRM",
+   "interfaces": [
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 11,
+   "bit": 4,
+   "name": "EPPPI",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 11,
+   "bit": 5,
+   "name": "RATP",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 11,
+   "bit": 6,
+   "name": "UPIDP",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 11,
+   "bit": 7,
+   "name": "AFSFC",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 11,
+   "bit": 8,
+   "name": "MPQUIC-UDP",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 12,
+   "bit": 1,
+   "name": "REDSM",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 12,
+   "bit": 2,
+   "name": "DBDM",
+   "interfaces": [
+    "sxa",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 12,
+   "bit": 3,
+   "name": "TSCTS",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 12,
+   "bit": 4,
+   "name": "DRTSC",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 12,
+   "bit": 5,
+   "name": "N6JEDB",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 12,
+   "bit": 6,
+   "name": "QMCON",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 12,
+   "bit": 7,
+   "name": "DETNET",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 12,
+   "bit": 8,
+   "name": "EML4S",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 13,
+   "bit": 1,
+   "name": "PDUSM",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 13,
+   "bit": 2,
+   "name": "CN-TL",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 13,
+   "bit": 3,
+   "name": "QMDRM",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 13,
+   "bit": 4,
+   "name": "EDBNC",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 13,
+   "bit": 5,
+   "name": "MT-SDT",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 13,
+   "bit": 6,
+   "name": "UPSBIES",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 13,
+   "bit": 7,
+   "name": "UMN6IP",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 13,
+   "bit": 8,
+   "name": "UN6TU",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 14,
+   "bit": 1,
+   "name": "MBSCH",
+   "interfaces": [
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 14,
+   "bit": 2,
+   "name": "UN6DM",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 14,
+   "bit": 3,
+   "name": "NATPUB",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 14,
+   "bit": 4,
+   "name": "USHPH",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 14,
+   "bit": 5,
+   "name": "MPQUIC-IP",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 14,
+   "bit": 6,
+   "name": "MPQUIC-E",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 14,
+   "bit": 7,
+   "name": "DYNTR",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 14,
+   "bit": 8,
+   "name": "MUXMF",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 15,
+   "bit": 1,
+   "name": "CONUDP",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 15,
+   "bit": 2,
+   "name": "MOQ",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 15,
+   "bit": 3,
+   "name": "ULM",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 15,
+   "bit": 4,
+   "name": "PSITLM",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 15,
+   "bit": 5,
+   "name": "UDPOPT",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 15,
+   "bit": 6,
+   "name": "QMABR",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 15,
+   "bit": 7,
+   "name": "PAPFD",
+   "interfaces": [
+    "n4",
+    "sxb",
+    "sxc"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 15,
+   "bit": 8,
+   "name": "NLMAT",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 16,
+   "bit": 1,
+   "name": "UHRR",
+   "interfaces": [
+    "sxb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 16,
+   "bit": 2,
+   "name": "SCONE",
+   "interfaces": [
+    "n4"
+   ],
+   "mo": "O"
+  }
+ ],
+ "cp": [
+  {
+   "octet": 5,
+   "bit": 1,
+   "name": "LOAD",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 2,
+   "name": "OVRL",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 3,
+   "name": "EPFAR",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 4,
+   "name": "SSET",
+   "interfaces": [
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 5,
+   "name": "BUNDL",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "sxc",
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 6,
+   "name": "MPAS",
+   "interfaces": [
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 7,
+   "name": "ARDR",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 5,
+   "bit": 8,
+   "name": "UIAUR",
+   "interfaces": [
+    "sxb",
+    "n4"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 6,
+   "bit": 1,
+   "name": "PSUCC",
+   "interfaces": [
+    "sxb",
+    "sxc",
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 6,
+   "bit": 2,
+   "name": "RPGUR",
+   "interfaces": [
+    "sxa",
+    "sxb",
+    "n4",
+    "n4mb"
+   ],
+   "mo": "O"
+  },
+  {
+   "octet": 6,
+   "bit": 3,
+   "name": "PAPFD",
+   "interfaces": [
+    "n4",
+    "sxb",
+    "sxc"
+   ],
+   "mo": "O"
+  }
+ ]
+}

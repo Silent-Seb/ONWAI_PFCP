@@ -14,3 +14,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   inputs and outputs pinned in `codegen/spec-source.toml` and checked by `crates/xtask/tests/spec_model.rs`.
 - **Step 2, `pfcp-wire`:** header (node and session forms, SEID, 24-bit sequence number, MP priority, FO flag), `Datagram` splitting with bundling
   (clauses 6.5, 7.2.1A), TLV information elements including vendor-specific ones, `RawIe` for anything not understood, `WireError` mapped to clause 7.6.
+- **Step 3, `pfcp-ie` (identity, node, association):** the `Ie` trait and `IeError`, the flag/feature `Bitmap` machinery, and 46 leaf IEs (Cause,
+  Node ID, F-SEID, F-TEID, FQ-CSID, timestamps, UP/CP Function Features with all Rel-20 bits, the `PFCP..-Flags` IEs, Remote GTP-U Peer, timers, rule IDs,
+  Failed Rule ID, SMF/CP addresses, ...). `tools/extract_29244_model.py` also writes `specs/model/features.json` (Tables 8.2.25-1, 8.2.58-1).

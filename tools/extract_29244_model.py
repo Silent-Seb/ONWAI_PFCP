@@ -8,6 +8,8 @@ Produces (all deterministic, sorted by document order; the explanatory text of t
 
   message_types.json   Table 7.3-1   [{type, name, appl:{sxa,sxb,sxc,n4,n4mb}}]
   ie_types.json        Table 8.1.2-1 [{type, name, ref, fixed_octets}]
+  features.json        Tables 8.2.25-1 (UP Function Features) and 8.2.58-1 (CP Function Features): {"up": [...], "cp": [...]} of
+                       {octet, bit, name, interfaces:[sxa,...], mo} (the description text is not stored)
   tables.json          Tables 7.4.x / 7.5.x: every message table and every grouped-IE table
                        [{id, idx, caption, kind: message|grouped, message (type), ie_type + ie_name (grouped), same_as?,
                          rows:[{name, p, cont, ie_type (label), ie (resolved IE type value), see, multi, notes, appl}]}]
@@ -199,9 +201,22 @@ class Resolver:
         return None
 
 
+def parse_features(rows):
+    out = []
+    for r in rows:
+        c = [norm(x["text"]) for x in r]
+        m = re.fullmatch(r"(\d+)/(\d)", c[0]) if c else None
+        if not m or len(c) < 4:
+            continue
+        ifs = [i.strip().lower().replace("-", "") for i in re.split(r"[,/]", c[2]) if i.strip()]
+        out.append({"octet": int(m.group(1)), "bit": int(m.group(2)), "name": c[1], "interfaces": ifs, "mo": c[3].split()[0]})
+    return out
+
+
 def extract(path):
     anomalies = []
     msg_rows = ie_rows = None
+    feats = {}
     tables = []
     cur = None
     for b in blocks(path):
@@ -212,6 +227,10 @@ def extract(path):
             continue
         if cur.startswith("Table 7.3-1:"):
             msg_rows = b[1]
+        elif cur.startswith("Table 8.2.25-1:"):
+            feats["up"] = parse_features(b[1])
+        elif cur.startswith("Table 8.2.58-1:"):
+            feats["cp"] = parse_features(b[1])
         elif cur.startswith("Table 8.1.2-1:"):
             ie_rows = b[1]
         elif re.match(r"Table 7\.[45]\.[\d.]+-\d+\.?:", cur):
@@ -242,7 +261,7 @@ def extract(path):
     for t in tables:
         for r in t["rows"]:
             r["ie"] = res.resolve(r["ie_type"], r["see"], t, r["name"])
-    return msgs, ies, tables, anomalies
+    return msgs, ies, tables, anomalies, feats
 
 
 def verify(msgs, ies, tables, anomalies):
@@ -281,17 +300,32 @@ def verify(msgs, ies, tables, anomalies):
     return errs
 
 
+def verify_features(feats):
+    errs = []
+    for k, rows in feats.items():
+        seen = set()
+        for f in rows:
+            if (f["octet"], f["bit"]) in seen or not 1 <= f["bit"] <= 8 or f["octet"] < 5:
+                errs.append(f"feature table {k}: bad or duplicate {f['octet']}/{f['bit']}")
+            seen.add((f["octet"], f["bit"]))
+            if not f["interfaces"] or any(i not in ("sxa", "sxb", "sxc", "n4", "n4mb") for i in f["interfaces"]):
+                errs.append(f"feature table {k}: interfaces of {f['name']}: {f['interfaces']}")
+    if set(feats) != {"up", "cp"}:
+        errs.append("feature tables 8.2.25-1 / 8.2.58-1 not found")
+    return errs
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(args) != 2:
         print(__doc__)
         sys.exit(2)
     docx, out = args
-    msgs, ies, tables, anomalies = extract(docx)
-    errs = verify(msgs, ies, tables, anomalies)
+    msgs, ies, tables, anomalies, feats = extract(docx)
+    errs = verify(msgs, ies, tables, anomalies) + verify_features(feats)
     for e in errs:
         print("ERROR:", e)
-    files = {"message_types.json": msgs, "ie_types.json": ies, "tables.json": tables}
+    files = {"message_types.json": msgs, "ie_types.json": ies, "tables.json": tables, "features.json": feats}
     if "--check" in sys.argv:
         bad = 0
         for n, d in files.items():
