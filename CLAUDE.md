@@ -18,7 +18,8 @@ Rust library for PFCP (TS 29.244 Rel-20 v20.1.0): the control-plane / user-plane
 - Leaf IEs (`crates/pfcp-ie`) are hand-written: each has a doc comment quoting the clause and Table/Figure, a round-trip test, and at least
   one vector that does not come from our own encoder. Reserved/spare bits: set to 0 on encode, ignored on decode (clause 8.1.1), but a
   re-encode of a decoded IE keeps what the spec says must be kept. Extension octets after the defined ones are tolerated on decode.
-- Every new leaf IE is added to `IMPLEMENTED` in `crates/pfcp-ie/src/lib.rs` (`tests/model.rs` then checks its type value and name against
+- Every new leaf IE is added to `IMPLEMENTED` and `roundtrip_value` in `crates/pfcp-ie/src/lib.rs` (both are regenerated from the `impl Ie for` list;
+  the property test in `tests/model.rs` fails if one is forgotten) (`tests/model.rs` then checks its type value and name against
   Table 8.1.2-1) and gets a hand-vector test whose bytes are written from the clause's figure, not produced by the encoder.
 - An IE or message we cannot decode must not be lost: it is kept as a raw TLV (`RawIe`) and re-encoded byte-identical.
 - Presence (M/C/O), multiplicity and per-interface applicability come from the model, never from memory. Only mandatory presence, malformed
@@ -35,6 +36,7 @@ Rust library for PFCP (TS 29.244 Rel-20 v20.1.0): the control-plane / user-plane
   scratchpad, and is only needed to regenerate vectors, never to run the tests).
 
 ## Facts worth knowing
-- TS 29.244 has 25 message types (1-17, 50-57) and 406 defined IE types (Table 8.1.2-1, values up to 408; about 114 are grouped IEs).
+- TS 29.244 has 25 message types (1-17, 50-57) and 406 defined IE types (Table 8.1.2-1, values up to 408); 284 are leaf IEs (all in `pfcp-ie`),
+  the rest are grouped IEs that step 7 generates. Secret-bearing IEs (HMAC key, shared secret) must not print their value in `Debug`.
 - UDP port 8805 for requests; the response goes to the request's source port (clause 4.2). Header: version 1, flags FO/MP/S, 24-bit sequence number.
 - Applicability columns of the tables are Sxa, Sxb, Sxc, N4, N4mb; they are what `Interface` is generated from.

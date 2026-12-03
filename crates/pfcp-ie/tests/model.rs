@@ -67,5 +67,93 @@ fn ie_types_and_names_match_table_8_1_2_1() {
             "name of IE type {ty}"
         );
     }
-    assert!(IMPLEMENTED.len() >= 92);
+}
+
+/// Step 6 goal: every IE type of Table 8.1.2-1 that is not a grouped IE has a codec in this crate. (Grouped IEs, i.e. the ones that
+/// have a table of their own in clause 7, are built from these by the generator of step 7. Type 381 is the placeholder row "Can be
+/// used", not an IE.)
+#[test]
+fn every_defined_leaf_ie_type_has_a_codec() {
+    let ies = model("ie_types.json");
+    let tables = model("tables.json");
+    let grouped: BTreeSet<u64> = tables
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["kind"] == "grouped")
+        .map(|t| t["ie_type"].as_u64().unwrap())
+        .collect();
+    let have: BTreeSet<u64> = IMPLEMENTED.iter().map(|&(t, _)| u64::from(t)).collect();
+    let mut missing = vec![];
+    for ie in ies.as_array().unwrap() {
+        let name = ie["name"].as_str().unwrap();
+        let ty = ie["type"].as_u64().unwrap();
+        if matches!(name, "Reserved" | "Spare")
+            || name.starts_with("Void")
+            || ty == 381
+            || grouped.contains(&ty)
+        {
+            continue;
+        }
+        if !have.contains(&ty) {
+            missing.push(format!("{ty} {name}"));
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "leaf IE types without a codec: {missing:?}"
+    );
+    let wrong: Vec<_> = have.iter().filter(|t| grouped.contains(t)).collect();
+    assert!(
+        wrong.is_empty(),
+        "grouped IE types listed as leaf IEs: {wrong:?}"
+    );
+}
+
+/// A small deterministic generator (xorshift) so the property test needs no dependency.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+}
+
+/// For every implemented IE and many pseudo-random values: decoding never panics, and what a decoder re-encodes is a fixed point
+/// (decoding it again and re-encoding gives the same octets).
+#[test]
+fn every_codec_survives_arbitrary_bytes_and_normalises_idempotently() {
+    let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+    let mut decoded = 0usize;
+    for &(ty, name) in IMPLEMENTED {
+        assert!(
+            roundtrip_value(ty, &[]).is_some(),
+            "{name} is missing from roundtrip_value"
+        );
+        for round in 0..400 {
+            let len = (rng.next() % 40) as usize;
+            let mut data: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
+            // bias towards small flag octets so that the optional fields get exercised
+            if round % 2 == 0 && !data.is_empty() {
+                data[0] &= 0x0f;
+            }
+            if let Some(Ok(once)) = roundtrip_value(ty, &data) {
+                decoded += 1;
+                let twice = roundtrip_value(ty, &once).expect("known type");
+                assert_eq!(
+                    twice.as_ref().ok(),
+                    Some(&once),
+                    "{name}: {data:02x?} -> {once:02x?} is not a fixed point"
+                );
+            }
+        }
+    }
+    assert!(
+        decoded > IMPLEMENTED.len() * 20,
+        "the generator reached too few valid values ({decoded})"
+    );
+    assert!(roundtrip_value(0x7ff0, &[1]).is_none());
 }

@@ -23,3 +23,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 5, `pfcp-ie` (forwarding, QoS, buffering, ATSSS, L2TP):** 89 more leaf IEs, 181 in total (Apply Action, Outer Header Creation, Redirect
   Information, MBR/GBR, Packet Rate, header handling, MPTCP/MPQUIC/PMF, L2TP, RAT Type, S-NSSAI, ...); `bits_ie!` macro; IP replacement, Redirect and
   L2TP authentication have documented **verify** points.
+- **Step 6, `pfcp-ie` (usage, monitoring, XR, MBS, media):** the last 103 leaf IEs; 284 in total, every non-grouped IE type of Table 8.1.2-1.
+  `pfcp_ie::roundtrip_value` and a property test over all codecs (no panic, normalisation is idempotent); secret-bearing IEs redact `Debug`.
