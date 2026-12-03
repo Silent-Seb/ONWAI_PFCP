@@ -43,3 +43,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 11, `onwai-pfcp` (session procedures, 4G/5G builders):** `SessionIds` (SEID rules), `Node::respond_session`, session responses matched to their requests,
   and the state-free message builders `profile::rules`, `profile::eps` (Sxa, Sxb) and `profile::fivegs` (N4: PDU session, UL CL, reports), each validated against the
   tables of its own reference point. **Changed:** `pfcp_ie::Bitmap` equality and hash ignore trailing zero octets.
+- **Step 12, `onwai-pfcp-udp`:** the tokio `Endpoint` (futures for requests, event stream, `with_node`, `Impairment` for lost datagrams) and the simulators `smf_sim` / `upf_sim`
+  (N4) and `sgwc_sim` / `sgwu_sim` (Sxa); `tools/run_simulators.sh` and a CI step run them against each other; 6 loopback tests incl. retransmission with dropped datagrams, restart
+  detection and IPv6. **Changed:** `onwai_pfcp::Event::RequestFailed` has a `seq` field.

@@ -1,0 +1,37 @@
+//! A tokio UDP endpoint for PFCP: it owns a socket and an [`onwai_pfcp::Node`] and runs the node's loop (datagrams in, timers, datagrams
+//! out) on a task, so an application only sees futures and events.
+//!
+//! ```no_run
+//! # async fn demo() -> Result<(), onwai_pfcp_udp::Error> {
+//! use onwai_pfcp::{Config, Role};
+//! use onwai_pfcp::msg::{Interface, ie::{NodeId, NtpTimestamp}};
+//! use onwai_pfcp_udp::Endpoint;
+//!
+//! let cfg = Config::new(Role::ControlPlane, Interface::N4, NodeId::Ipv4([192, 0, 2, 1].into()), NtpTimestamp(0xe000_0000));
+//! let mut smf = Endpoint::bind("192.0.2.1:8805".parse().unwrap(), cfg).await?;
+//! let upf = smf.setup_association("192.0.2.2:8805".parse().unwrap()).await?;   // resolves when the association is up
+//! while let Some(event) = smf.next_event().await {                               // everything not answered by a future
+//!     println!("{event:?}");
+//! }
+//! # Ok(()) }
+//! ```
+//!
+//! * **Requests** (`setup_association`, `send_session_request`, `provision_pfds`, ...) are futures that end with the response
+//!   [`Message`](onwai_pfcp::msg::Message) or an [`Error`]; T1/N1 retransmission, duplicate handling, heartbeats, restart detection,
+//!   throttling and bundling are the node's and need nothing from the caller.
+//! * **Events** that no future consumed (requests of the peer that the application must answer, `PeerRestarted`, `PathFailure`,
+//!   `LoadUpdated`, ...) come from [`Endpoint::next_event`]. The queue is unbounded: drain it. Requests of the peer carry a
+//!   `RequestId`; answer with [`Endpoint::respond`] or [`Endpoint::respond_session`].
+//! * [`Endpoint::with_node`] runs a closure on the node for anything that has no method here (load and overload advertising, reading
+//!   the association table, ...).
+//! * Time comes from tokio's clock, so tests can pause it. [`Impairment`] drops datagrams, for tests of the retransmissions.
+//!
+//! One endpoint is one [`Interface`](onwai_pfcp::msg::Interface) and one [`Role`](onwai_pfcp::Role); peers are identified by IP address
+//! (see `onwai-pfcp`). The socket may be IPv4 or IPv6.
+
+mod endpoint;
+mod error;
+
+pub use endpoint::{Endpoint, Impairment};
+pub use error::Error;
+pub use onwai_pfcp as pfcp;

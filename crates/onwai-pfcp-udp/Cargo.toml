@@ -1,0 +1,19 @@
+[package]
+name = "onwai-pfcp-udp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "tokio UDP endpoint for PFCP (3GPP TS 29.244): drives the sans-IO onwai-pfcp Node on port 8805, with request/response futures and an event stream"
+
+[dependencies]
+onwai-pfcp = { path = "../onwai-pfcp" }
+tokio = { workspace = true, features = ["net", "time", "sync", "rt", "macros"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["net", "time", "sync", "rt", "macros", "test-util"] }
+
+[lints]
+workspace = true

@@ -31,6 +31,8 @@ jobs:
         run: cargo xtask check
       - name: Examples run
         run: cargo run -q -p pfcp-msg --example n4_session_establishment
+      - name: Simulators run against each other on loopback (smf_sim/upf_sim on N4, sgwc_sim/sgwu_sim on Sxa)
+        run: tools/run_simulators.sh
       - name: API documentation builds without warnings (broken links fail)
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 

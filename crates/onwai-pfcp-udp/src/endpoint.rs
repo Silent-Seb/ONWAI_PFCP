@@ -1,0 +1,418 @@
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::Instant;
+
+use onwai_pfcp::msg::ie::Cause;
+use onwai_pfcp::msg::wire::{Seid, SeqNo};
+use onwai_pfcp::msg::{
+    ApplicationIdPfds, AssociationUpdateRequest, Body, Message, NodeReportRequest,
+    SessionSetDeletionRequest,
+};
+use onwai_pfcp::{
+    AssociationInfo, Config, Event, Failure, Node, NodeError, Output, RequestId, RequestKind,
+    SessionRequest, SetupFailure,
+};
+use tokio::net::UdpSocket;
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
+use tokio::time::Instant as TokioInstant;
+
+use crate::Error;
+
+type Predicate = Arc<dyn Fn(SocketAddr, &[u8]) -> bool + Send + Sync>;
+
+/// Datagrams to throw away, to test what happens when the network loses them: the predicates get the peer address and the UDP payload
+/// and answer true to drop it. Neither is set by default.
+#[derive(Clone, Default)]
+pub struct Impairment {
+    /// Applied to every datagram before it is sent.
+    pub drop_outgoing: Option<Predicate>,
+    /// Applied to every datagram that arrives, before the node sees it.
+    pub drop_incoming: Option<Predicate>,
+}
+
+impl core::fmt::Debug for Impairment {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Impairment")
+            .field("drop_outgoing", &self.drop_outgoing.is_some())
+            .field("drop_incoming", &self.drop_incoming.is_some())
+            .finish()
+    }
+}
+
+type Exec = Box<dyn FnOnce(&mut Node, Instant) + Send>;
+type Start = Box<dyn FnOnce(&mut Node, Instant) -> Result<Key, NodeError> + Send>;
+
+enum Command {
+    Exec(Exec),
+    Request {
+        start: Start,
+        reply: oneshot::Sender<Result<Event, Error>>,
+    },
+}
+
+/// What a waiting future waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Key {
+    /// A node level request: at most one of a kind is outstanding per peer.
+    Node(IpAddr, RequestKind),
+    /// A session request, by sequence number.
+    Session(IpAddr, SeqNo),
+}
+
+/// The task: a node, its socket and the futures waiting for answers.
+struct Driver {
+    node: Node,
+    socket: UdpSocket,
+    commands: mpsc::Receiver<Command>,
+    events: mpsc::UnboundedSender<Event>,
+    waiters: Vec<(Key, oneshot::Sender<Result<Event, Error>>)>,
+    impairment: Impairment,
+}
+
+fn now() -> Instant {
+    TokioInstant::now().into_std()
+}
+
+impl Driver {
+    async fn run(mut self) {
+        let mut buf = vec![0u8; 65_536];
+        loop {
+            self.flush().await;
+            let deadline = self.node.poll_timeout();
+            let sleep = tokio::time::sleep_until(match deadline {
+                Some(t) => TokioInstant::from_std(t),
+                None => TokioInstant::now() + std::time::Duration::from_secs(86_400),
+            });
+            tokio::pin!(sleep);
+            tokio::select! {
+                received = self.socket.recv_from(&mut buf) => match received {
+                    Ok((n, from)) => {
+                        let dropped = self.impairment.drop_incoming.as_ref().is_some_and(|f| f(from, &buf[..n]));
+                        if !dropped {
+                            self.node.handle_datagram(now(), from, &buf[..n]);
+                        }
+                    }
+                    // an ICMP error from an earlier send, no datagram
+                    Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::ConnectionReset) => {}
+                    Err(_) => break,
+                },
+                command = self.commands.recv() => match command {
+                    Some(c) => self.command(c),
+                    None => break,
+                },
+                () = &mut sleep, if deadline.is_some() => self.node.handle_timeout(now()),
+            }
+        }
+        // the futures still waiting learn that the endpoint is gone
+        for (_, w) in self.waiters.drain(..) {
+            let _ = w.send(Err(Error::Closed));
+        }
+    }
+
+    fn command(&mut self, c: Command) {
+        match c {
+            Command::Exec(f) => f(&mut self.node, now()),
+            Command::Request { start, reply } => match start(&mut self.node, now()) {
+                Ok(key) => self.waiters.push((key, reply)),
+                Err(e) => {
+                    let _ = reply.send(Err(Error::Node(e)));
+                }
+            },
+        }
+    }
+
+    /// Send what the node wants sent and route its events.
+    async fn flush(&mut self) {
+        while let Some(o) = self.node.poll_output() {
+            match o {
+                Output::Send { to, data } => {
+                    let dropped = self
+                        .impairment
+                        .drop_outgoing
+                        .as_ref()
+                        .is_some_and(|f| f(to, &data));
+                    if !dropped {
+                        // a datagram that cannot be sent is a lost datagram: the retransmissions are the remedy
+                        let _ = self.socket.send_to(&data, to).await;
+                    }
+                }
+                Output::Event(e) => self.route(e),
+            }
+        }
+    }
+
+    fn route(&mut self, e: Event) {
+        let (key, result) = match &e {
+            Event::AssociationUp {
+                peer,
+                we_initiated: true,
+                ..
+            } => (Key::Node(peer.ip(), RequestKind::AssociationSetup), Ok(())),
+            Event::AssociationSetupFailed { peer, reason } => (
+                Key::Node(peer.ip(), RequestKind::AssociationSetup),
+                Err(match reason {
+                    SetupFailure::Rejected(c) => Error::Rejected(*c),
+                    SetupFailure::TimedOut => Error::TimedOut,
+                    SetupFailure::VersionNotSupported => Error::VersionNotSupported,
+                    SetupFailure::Unusable(c) => Error::Unusable(*c),
+                }),
+            ),
+            Event::Response {
+                peer,
+                kind,
+                message,
+            } => (key_of(peer.ip(), *kind, message.header.seq), Ok(())),
+            Event::RequestFailed {
+                peer,
+                kind,
+                seq,
+                failure,
+            } => (
+                key_of(peer.ip(), *kind, *seq),
+                Err(match failure {
+                    Failure::TimedOut => Error::TimedOut,
+                    Failure::VersionNotSupported => Error::VersionNotSupported,
+                    Failure::Unusable(c) => Error::Unusable(*c),
+                }),
+            ),
+            _ => {
+                let _ = self.events.send(e);
+                return;
+            }
+        };
+        match self.waiters.iter().position(|(k, _)| *k == key) {
+            Some(i) => {
+                let (_, w) = self.waiters.swap_remove(i);
+                let _ = w.send(result.map(|()| e));
+            }
+            // nobody waits (the future was dropped, or a peer's association setup): the application gets the event
+            None => {
+                let _ = self.events.send(e);
+            }
+        }
+    }
+}
+
+fn key_of(ip: IpAddr, kind: RequestKind, seq: SeqNo) -> Key {
+    match kind {
+        RequestKind::Session(_) => Key::Session(ip, seq),
+        k => Key::Node(ip, k),
+    }
+}
+
+/// A PFCP endpoint: a UDP socket and a [`Node`] on a tokio task. Dropping the endpoint stops the task and closes the socket.
+#[derive(Debug)]
+pub struct Endpoint {
+    commands: mpsc::Sender<Command>,
+    events: mpsc::UnboundedReceiver<Event>,
+    local: SocketAddr,
+    task: JoinHandle<()>,
+}
+
+impl Endpoint {
+    /// Bind a socket at `addr` (port 8805 for a real node, clause 4.2.2) and start the node.
+    pub async fn bind(addr: SocketAddr, cfg: Config) -> std::io::Result<Endpoint> {
+        Endpoint::from_socket(UdpSocket::bind(addr).await?, cfg)
+    }
+
+    /// Start the node on a socket that is already bound.
+    pub fn from_socket(socket: UdpSocket, cfg: Config) -> std::io::Result<Endpoint> {
+        Endpoint::with_impairment(socket, cfg, Impairment::default())
+    }
+
+    /// [`Endpoint::from_socket`] with datagrams being dropped (tests).
+    pub fn with_impairment(
+        socket: UdpSocket,
+        cfg: Config,
+        impairment: Impairment,
+    ) -> std::io::Result<Endpoint> {
+        let local = socket.local_addr()?;
+        let (commands, command_rx) = mpsc::channel(256);
+        let (event_tx, events) = mpsc::unbounded_channel();
+        let driver = Driver {
+            node: Node::new(cfg),
+            socket,
+            commands: command_rx,
+            events: event_tx,
+            waiters: Vec::new(),
+            impairment,
+        };
+        let task = tokio::spawn(driver.run());
+        Ok(Endpoint {
+            commands,
+            events,
+            local,
+            task,
+        })
+    }
+
+    /// The address the socket is bound to.
+    pub fn local_addr(&self) -> SocketAddr {
+        self.local
+    }
+
+    /// The next event that no future consumed; `None` after shutdown.
+    pub async fn next_event(&mut self) -> Option<Event> {
+        self.events.recv().await
+    }
+
+    /// An event that is already there.
+    pub fn try_next_event(&mut self) -> Option<Event> {
+        self.events.try_recv().ok()
+    }
+
+    /// Stop the task and wait for it, which closes the socket.
+    pub async fn shutdown(self) {
+        drop(self.commands);
+        let _ = self.task.await;
+    }
+
+    /// Run `f` on the node (inside the task, with the current time) and return what it returns. Anything it makes the node send goes
+    /// out right after.
+    pub async fn with_node<R: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut Node, Instant) -> R + Send + 'static,
+    ) -> Result<R, Error> {
+        let (tx, rx) = oneshot::channel();
+        let cmd = Command::Exec(Box::new(move |node, now| {
+            let _ = tx.send(f(node, now));
+        }));
+        self.commands.send(cmd).await.map_err(|_| Error::Closed)?;
+        rx.await.map_err(|_| Error::Closed)
+    }
+
+    /// Start a request with `start` (which returns what to wait for) and wait for its outcome.
+    async fn request(
+        &self,
+        start: impl FnOnce(&mut Node, Instant) -> Result<Key, NodeError> + Send + 'static,
+    ) -> Result<Event, Error> {
+        let (reply, rx) = oneshot::channel();
+        let cmd = Command::Request {
+            start: Box::new(start),
+            reply,
+        };
+        self.commands.send(cmd).await.map_err(|_| Error::Closed)?;
+        rx.await.map_err(|_| Error::Closed)?
+    }
+
+    async fn response(
+        &self,
+        start: impl FnOnce(&mut Node, Instant) -> Result<Key, NodeError> + Send + 'static,
+    ) -> Result<Message, Error> {
+        match self.request(start).await? {
+            Event::Response { message, .. } => Ok(*message),
+            _ => Err(Error::Closed),
+        }
+    }
+
+    // ---- node procedures ----
+
+    /// Set up the association with the node at `peer` (clause 6.2.6). Ends when the association is up, with what is known about it.
+    pub async fn setup_association(&self, peer: SocketAddr) -> Result<AssociationInfo, Error> {
+        self.request(move |n, now| {
+            n.setup_association(now, peer)?;
+            Ok(Key::Node(peer.ip(), RequestKind::AssociationSetup))
+        })
+        .await?;
+        self.with_node(move |n, _| n.association(peer.ip()).cloned())
+            .await?
+            .ok_or(Error::Closed)
+    }
+
+    /// Release the association (CP function, clause 6.2.8); ends with the response.
+    pub async fn release_association(&self, peer: IpAddr) -> Result<Message, Error> {
+        self.response(move |n, now| {
+            n.release_association(now, peer)?;
+            Ok(Key::Node(peer, RequestKind::AssociationRelease))
+        })
+        .await
+    }
+
+    /// Send an Association Update Request (clause 6.2.7); `build` fills it in.
+    pub async fn update_association(
+        &self,
+        peer: IpAddr,
+        build: impl FnOnce(&mut AssociationUpdateRequest) + Send + 'static,
+    ) -> Result<Message, Error> {
+        self.response(move |n, now| {
+            n.update_association(now, peer, build)?;
+            Ok(Key::Node(peer, RequestKind::AssociationUpdate))
+        })
+        .await
+    }
+
+    /// Provision PFDs in the UP function (CP function, clause 6.2.5).
+    pub async fn provision_pfds(
+        &self,
+        peer: IpAddr,
+        applications: Vec<ApplicationIdPfds>,
+    ) -> Result<Message, Error> {
+        self.response(move |n, now| {
+            n.provision_pfds(now, peer, applications)?;
+            Ok(Key::Node(peer, RequestKind::PfdManagement))
+        })
+        .await
+    }
+
+    /// Send a Node Report Request (UP function, clause 6.2.9).
+    pub async fn send_node_report(
+        &self,
+        peer: IpAddr,
+        report: NodeReportRequest,
+    ) -> Result<Message, Error> {
+        self.response(move |n, now| {
+            n.send_node_report(now, peer, report)?;
+            Ok(Key::Node(peer, RequestKind::NodeReport))
+        })
+        .await
+    }
+
+    /// Ask the peer to delete the sessions of a partial failure (clause 7.4.6).
+    pub async fn delete_session_set(
+        &self,
+        peer: IpAddr,
+        request: SessionSetDeletionRequest,
+    ) -> Result<Message, Error> {
+        self.response(move |n, now| {
+            n.delete_session_set(now, peer, request.fq_csid)?;
+            Ok(Key::Node(peer, RequestKind::SessionSetDeletion))
+        })
+        .await
+    }
+
+    // ---- sessions ----
+
+    /// Send a session related request (see [`onwai_pfcp::Node::send_session_request`]) and wait for the response. A throttled request
+    /// ends at once with `Error::Node(NodeError::Throttled { .. })`.
+    pub async fn send_session_request(
+        &self,
+        peer: IpAddr,
+        request: SessionRequest,
+    ) -> Result<Message, Error> {
+        self.response(move |n, now| {
+            let seq = n.send_session_request(now, peer, request)?;
+            Ok(Key::Session(peer, seq))
+        })
+        .await
+    }
+
+    /// Answer a request that an event delivered with an id (node report, session set deletion or modification) with a Cause.
+    pub async fn respond(&self, id: RequestId, cause: Cause) -> Result<(), Error> {
+        self.with_node(move |n, _| n.respond(id, cause))
+            .await?
+            .map_err(Error::Node)
+    }
+
+    /// Answer a session related request (see [`onwai_pfcp::Node::respond_session`]).
+    pub async fn respond_session(
+        &self,
+        id: RequestId,
+        remote_seid: Seid,
+        body: Body,
+    ) -> Result<(), Error> {
+        self.with_node(move |n, _| n.respond_session(id, remote_seid, body))
+            .await?
+            .map_err(Error::Node)
+    }
+}

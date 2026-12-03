@@ -173,6 +173,8 @@ pub enum Event {
     /// A request we sent got no usable answer.
     RequestFailed {
         peer: SocketAddr,
+        /// The sequence number of the request (header, 24 bits).
+        seq: SeqNo,
         kind: RequestKind,
         failure: Failure,
     },
@@ -1032,6 +1034,7 @@ impl Node {
                 reason: s,
             }),
             _ => self.event(Event::RequestFailed {
+                seq: p.seq,
                 peer: p.to,
                 kind: p.kind,
                 failure,
@@ -1059,6 +1062,7 @@ impl Node {
             });
         } else {
             self.event(Event::RequestFailed {
+                seq: p.seq,
                 peer: p.to,
                 kind: p.kind,
                 failure: Failure::Unusable(r.cause),
@@ -1462,6 +1466,7 @@ impl Node {
                 });
             } else {
                 self.event(Event::RequestFailed {
+                    seq: p.seq,
                     peer: p.to,
                     kind: p.kind,
                     failure: Failure::VersionNotSupported,
@@ -1612,6 +1617,7 @@ impl Node {
                 reason: SetupFailure::TimedOut,
             }),
             kind => self.event(Event::RequestFailed {
+                seq: p.seq,
                 peer: p.to,
                 kind,
                 failure: Failure::TimedOut,

@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 # internal crates are listed here when the first crate depends on them
 # external crates are added as each step starts using them
+tokio = { version = "1", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
