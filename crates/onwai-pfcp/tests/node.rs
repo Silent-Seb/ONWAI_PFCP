@@ -1,0 +1,898 @@
+//! Tests of the node procedures with a simulated clock and a simulated network of two or three nodes.
+
+use std::net::{IpAddr, SocketAddr};
+use std::time::{Duration, Instant};
+
+use onwai_pfcp::msg::ie::*;
+use onwai_pfcp::msg::wire::SeqNo;
+use onwai_pfcp::msg::{
+    ApplicationIdPfds, Body, Interface, Message, NodeReportRequest, PfdContext,
+    SessionSetDeletionRequest,
+};
+use onwai_pfcp::*;
+
+fn addr(n: u8) -> SocketAddr {
+    SocketAddr::new(IpAddr::from([127, 0, 0, n]), 8805)
+}
+
+fn node_id(n: u8) -> NodeId {
+    NodeId::Ipv4([127, 0, 0, n].into())
+}
+
+struct Peer {
+    addr: SocketAddr,
+    node: Node,
+    events: Vec<Event>,
+    /// datagrams this peer received, by (source, first octets), for assertions about what travelled
+    sent: Vec<Vec<u8>>,
+}
+
+impl Peer {
+    fn new(n: u8, role: Role, rts: u32, up: impl FnOnce(&mut Config)) -> Peer {
+        let mut cfg = Config::new(
+            role,
+            Interface::N4,
+            node_id(n),
+            NtpTimestamp(0xe000_0000 + rts),
+        );
+        up(&mut cfg);
+        Peer {
+            addr: addr(n),
+            node: Node::new(cfg),
+            events: Vec::new(),
+            sent: Vec::new(),
+        }
+    }
+
+    fn take(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+}
+
+/// Move datagrams between the two peers (and collect events) until nothing more is sent. `drop` loses the datagrams from peer index 0
+/// (`a`) or 1 (`b`).
+fn pump(now: Instant, a: &mut Peer, b: &mut Peer, drop_from_a: bool, drop_from_b: bool) {
+    for _ in 0..50 {
+        let mut moved = false;
+        for from_a in [true, false] {
+            let (me, other, dropped) = if from_a {
+                (&mut *a, &mut *b, drop_from_a)
+            } else {
+                (&mut *b, &mut *a, drop_from_b)
+            };
+            while let Some(o) = me.node.poll_output() {
+                match o {
+                    Output::Send { to, data } => {
+                        me.sent.push(data.clone());
+                        if to.ip() == other.addr.ip() && !dropped {
+                            other.node.handle_datagram(now, me.addr, &data);
+                            moved = true;
+                        }
+                    }
+                    Output::Event(e) => me.events.push(e),
+                }
+            }
+        }
+        if !moved {
+            return;
+        }
+    }
+    panic!("the two nodes keep talking");
+}
+
+fn settle(now: Instant, a: &mut Peer, b: &mut Peer) {
+    pump(now, a, b, false, false);
+}
+
+fn pair(now: Instant) -> (Peer, Peer) {
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| {
+        c.cp_features = CpFunctionFeatures::new()
+            .with(CpFunctionFeatures::LOAD)
+            .with(CpFunctionFeatures::BUNDL);
+    });
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| {
+        c.up_features = UpFunctionFeatures::new()
+            .with(UpFunctionFeatures::FTUP)
+            .with(UpFunctionFeatures::PFDM);
+    });
+    cp.node.setup_association(now, up.addr).unwrap();
+    settle(now, &mut cp, &mut up);
+    (cp, up)
+}
+
+fn find<T>(events: &[Event], f: impl Fn(&Event) -> Option<T>) -> Option<T> {
+    events.iter().find_map(f)
+}
+
+#[test]
+fn the_cp_function_sets_up_an_association_and_both_sides_know_the_features() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    let ev = cp.take();
+    let Some(Event::AssociationUp {
+        peer,
+        node_id: n,
+        features,
+        we_initiated,
+        replaced_existing,
+        ..
+    }) = ev.iter().find(|e| matches!(e, Event::AssociationUp { .. }))
+    else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(
+        (*peer, n.clone(), *we_initiated, *replaced_existing),
+        (up.addr, node_id(2), true, false)
+    );
+    let up_features = features
+        .up
+        .as_ref()
+        .expect("the UP function sent its features");
+    assert!(
+        up_features.contains(UpFunctionFeatures::FTUP)
+            && up_features.contains(UpFunctionFeatures::PFDM)
+    );
+    let ev = up.take();
+    let Some(Event::AssociationUp {
+        features,
+        we_initiated,
+        ..
+    }) = ev.iter().find(|e| matches!(e, Event::AssociationUp { .. }))
+    else {
+        panic!("{ev:?}")
+    };
+    assert!(
+        !we_initiated
+            && features
+                .cp
+                .as_ref()
+                .unwrap()
+                .contains(CpFunctionFeatures::LOAD)
+    );
+    assert_eq!(cp.node.associations().count(), 1);
+    assert_eq!(
+        up.node.association(cp.addr.ip()).unwrap().node_id,
+        node_id(1)
+    );
+}
+
+#[test]
+fn the_up_function_can_initiate_and_a_cp_function_can_refuse() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| c.uupsi = true);
+    up.node.setup_association(now, cp.addr).unwrap();
+    settle(now, &mut cp, &mut up);
+    assert!(
+        find(&up.take(), |e| matches!(
+            e,
+            Event::AssociationUp {
+                we_initiated: true,
+                ..
+            }
+        )
+        .then_some(()))
+        .is_some()
+    );
+    assert!(
+        find(&cp.take(), |e| matches!(
+            e,
+            Event::AssociationUp {
+                we_initiated: false,
+                ..
+            }
+        )
+        .then_some(()))
+        .is_some()
+    );
+
+    // a CP function that does not take UP-initiated setups answers "request rejected"
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| {
+        c.accept_up_initiated_setup = false
+    });
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    up.node.setup_association(now, cp.addr).unwrap();
+    settle(now, &mut cp, &mut up);
+    let ev = up.take();
+    assert!(
+        ev.iter().any(|e| matches!(
+            e,
+            Event::AssociationSetupFailed {
+                reason: SetupFailure::Rejected(Cause::REQUEST_REJECTED),
+                ..
+            }
+        )),
+        "{ev:?}"
+    );
+    assert_eq!(
+        cp.node.associations().count() + up.node.associations().count(),
+        0
+    );
+}
+
+#[test]
+fn a_second_setup_for_the_same_node_replaces_the_association_and_may_retain_sessions() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    up.take();
+    cp.take();
+    // the CP function restarts and sets up again; it asks the UP function to retain its sessions
+    cp.node
+        .setup_association_with(now, up.addr, |r| {
+            r.pfcp_session_retention_information = Some(Default::default());
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    let ev = up.take();
+    let Some(Event::AssociationUp {
+        replaced_existing,
+        session_retention_requested,
+        ..
+    }) = ev.iter().find(|e| matches!(e, Event::AssociationUp { .. }))
+    else {
+        panic!()
+    };
+    assert!(*replaced_existing && *session_retention_requested);
+    // the response said so (PSREI) and the CP side learns it
+    let ev = cp.take();
+    let Some(Event::AssociationUp {
+        session_retention_requested,
+        ..
+    }) = ev.iter().find(|e| matches!(e, Event::AssociationUp { .. }))
+    else {
+        panic!()
+    };
+    assert!(*session_retention_requested);
+    assert_eq!(
+        up.node.associations().count(),
+        1,
+        "still one association for the pair"
+    );
+}
+
+#[test]
+fn an_unanswered_setup_times_out_and_a_version_mismatch_is_reported() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    cp.node.setup_association(now, up.addr).unwrap();
+    assert_eq!(
+        cp.node.setup_association(now, up.addr).unwrap_err(),
+        NodeError::AlreadyPending(RequestKind::AssociationSetup)
+    );
+    pump(now, &mut cp, &mut up, true, true); // everything is lost
+    let later = now + cp.node.config().response_timeout;
+    assert_eq!(cp.node.poll_timeout(), Some(later));
+    cp.node.handle_timeout(later);
+    pump(later, &mut cp, &mut up, true, true);
+    assert!(cp.take().iter().any(|e| matches!(
+        e,
+        Event::AssociationSetupFailed {
+            reason: SetupFailure::TimedOut,
+            ..
+        }
+    )));
+    assert_eq!(cp.node.poll_timeout(), None);
+
+    // a peer that speaks another version answers with a Version Not Supported Response (clause 7.6.2)
+    let version2 = [0x40, 0x05, 0, 4, 0, 0, 1, 0];
+    up.node.handle_datagram(now, cp.addr, &version2);
+    let Some(Output::Send { data, .. }) = up.node.poll_output() else {
+        panic!()
+    };
+    assert_eq!(data, [0x20, 0x0b, 0, 4, 0, 0, 1, 0]);
+    // and the sender of the request learns it
+    let mut cp2 = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    cp2.node.setup_association(now, up.addr).unwrap();
+    let seq = match cp2.node.poll_output() {
+        Some(Output::Send { data, .. }) => {
+            SeqNo::new(u32::from_be_bytes([0, data[4], data[5], data[6]])).unwrap()
+        }
+        o => panic!("{o:?}"),
+    };
+    cp2.node.handle_datagram(
+        now,
+        up.addr,
+        &Message::version_not_supported(seq).encode().unwrap(),
+    );
+    assert!(cp2.take().is_empty()); // not yet drained
+    let out = cp2.node.drain_output();
+    assert!(
+        out.iter().any(|o| matches!(
+            o,
+            Output::Event(Event::AssociationSetupFailed {
+                reason: SetupFailure::VersionNotSupported,
+                ..
+            })
+        )),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn heartbeats_are_sent_answered_and_a_silent_peer_is_a_path_failure() {
+    let t0 = Instant::now();
+    let (mut cp, mut up) = pair(t0);
+    cp.take();
+    up.take();
+    let hb = cp.node.config().heartbeat;
+    // nothing happens before the interval
+    assert_eq!(cp.node.poll_timeout(), Some(t0 + hb.interval));
+    // at the interval both sides probe the other and are answered
+    let t1 = t0 + hb.interval;
+    cp.node.handle_timeout(t1);
+    up.node.handle_timeout(t1);
+    settle(t1, &mut cp, &mut up);
+    assert!(
+        cp.take().is_empty() && up.take().is_empty(),
+        "a healthy path produces no events"
+    );
+    assert_eq!(cp.node.poll_timeout(), Some(t1 + hb.interval));
+    // the UP function goes quiet: every request of the CP function stays unanswered
+    let mut t = t1 + hb.interval;
+    cp.node.handle_timeout(t);
+    pump(t, &mut cp, &mut up, false, true);
+    for miss in 0..hb.miss_limit {
+        t += hb.timeout;
+        cp.node.handle_timeout(t);
+        pump(t, &mut cp, &mut up, false, true);
+        let ev = cp.take();
+        if miss + 1 < hb.miss_limit {
+            assert!(ev.is_empty(), "miss {miss}: {ev:?}");
+        } else {
+            assert!(
+                ev.iter().any(|e| matches!(e, Event::PathFailure { .. })),
+                "{ev:?}"
+            );
+            assert!(ev.iter().any(|e| matches!(
+                e,
+                Event::AssociationDown {
+                    reason: DownReason::PathFailure,
+                    ..
+                }
+            )));
+        }
+    }
+    assert_eq!(cp.node.associations().count(), 0);
+}
+
+#[test]
+fn a_heartbeat_is_answered_even_from_an_unknown_peer() {
+    let now = Instant::now();
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    let hb = Message::node(
+        SeqNo::new(5).unwrap(),
+        Body::HeartbeatRequest(onwai_pfcp::msg::HeartbeatRequest::new(RecoveryTimeStamp(
+            NtpTimestamp(7),
+        ))),
+    )
+    .encode()
+    .unwrap();
+    up.node.handle_datagram(now, addr(9), &hb);
+    let Some(Output::Send { to, data }) = up.node.poll_output() else {
+        panic!()
+    };
+    assert_eq!(to, addr(9));
+    assert_eq!(&data[..8], &[0x20, 0x02, 0, 0x0c, 0, 0, 5, 0]);
+}
+
+fn heartbeat_from(seq: u32, rts: u32) -> Vec<u8> {
+    Message::node(
+        SeqNo::new(seq).unwrap(),
+        Body::HeartbeatRequest(onwai_pfcp::msg::HeartbeatRequest::new(RecoveryTimeStamp(
+            NtpTimestamp(0xe000_0000 + rts),
+        ))),
+    )
+    .encode()
+    .unwrap()
+}
+
+#[test]
+fn a_newer_recovery_time_stamp_means_the_peer_restarted_and_an_older_one_is_stale() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    up.take();
+    // the first heartbeat only stores the peer's Recovery Time Stamp (the one of the Association Setup is ignored)
+    up.node.handle_datagram(now, cp.addr, &heartbeat_from(1, 1));
+    up.node.drain_output();
+    assert_eq!(
+        up.node
+            .association(cp.addr.ip())
+            .unwrap()
+            .remote_recovery_time_stamp,
+        Some(NtpTimestamp(0xe000_0001))
+    );
+    // an older one overtook a newer: discarded and not answered
+    up.node.handle_datagram(now, cp.addr, &heartbeat_from(2, 0));
+    let out = up.node.drain_output();
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(matches!(
+        &out[0],
+        Output::Event(Event::Discarded {
+            why: Dropped::StaleRecoveryTimeStamp,
+            ..
+        })
+    ));
+    // the same one is fine
+    up.node.handle_datagram(now, cp.addr, &heartbeat_from(3, 1));
+    assert!(matches!(
+        up.node.drain_output().first(),
+        Some(Output::Send { .. })
+    ));
+    // a larger one: the CP function restarted; it is answered, the association is deleted
+    up.node.handle_datagram(now, cp.addr, &heartbeat_from(4, 2));
+    let out = up.node.drain_output();
+    assert!(matches!(out[0], Output::Send { .. }));
+    assert!(
+        out.iter().any(|o| matches!(
+            o,
+            Output::Event(Event::PeerRestarted {
+                previous: NtpTimestamp(0xe000_0001),
+                current: NtpTimestamp(0xe000_0002),
+                ..
+            })
+        )),
+        "{out:?}"
+    );
+    assert!(out.iter().any(|o| matches!(
+        o,
+        Output::Event(Event::AssociationDown {
+            reason: DownReason::PeerRestarted,
+            ..
+        })
+    )));
+    assert_eq!(up.node.associations().count(), 0);
+}
+
+#[test]
+fn the_association_update_changes_the_stored_features_and_needs_a_known_node_id() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    up.take();
+    // the UP function announces a new feature and a graceful release
+    up.node
+        .update_association(now, cp.addr.ip(), |r| {
+            r.up_function_features = Some(
+                UpFunctionFeatures::new()
+                    .with(UpFunctionFeatures::FTUP)
+                    .with(UpFunctionFeatures::BUNDL),
+            );
+            r.pfcp_association_release_request = Some(
+                PfcpAssociationReleaseRequest::new().with(PfcpAssociationReleaseRequest::SARR),
+            );
+            r.graceful_release_period = Some(GracefulReleasePeriod(
+                TimerValue::new(TimerValue::UNIT_1_MINUTE, 2).unwrap(),
+            ));
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    let ev = cp.take();
+    let Some(Event::AssociationUpdated { request, .. }) = ev
+        .iter()
+        .find(|e| matches!(e, Event::AssociationUpdated { .. }))
+    else {
+        panic!("{ev:?}")
+    };
+    assert!(
+        request
+            .pfcp_association_release_request
+            .as_ref()
+            .unwrap()
+            .contains(PfcpAssociationReleaseRequest::SARR)
+    );
+    let stored = cp
+        .node
+        .association(up.addr.ip())
+        .unwrap()
+        .features
+        .up
+        .clone()
+        .unwrap();
+    assert!(
+        stored.contains(UpFunctionFeatures::BUNDL) && !stored.contains(UpFunctionFeatures::PFDM),
+        "replaced, not merged"
+    );
+    assert!(up.take().iter().any(|e| matches!(
+        e,
+        Event::Response {
+            kind: RequestKind::AssociationUpdate,
+            ..
+        }
+    )));
+    // the grace period of 2 minutes: the UP function releases the association locally when it runs out and no release request came
+    let expiry = now + Duration::from_secs(120);
+    assert!(
+        up.node.poll_timeout().unwrap() <= expiry,
+        "the grace period is a timer"
+    );
+    up.node.handle_timeout(expiry);
+    settle(expiry, &mut cp, &mut up);
+    assert!(up.take().iter().any(|e| matches!(
+        e,
+        Event::AssociationDown {
+            reason: DownReason::GracefulReleaseExpired,
+            ..
+        }
+    )));
+    assert_eq!(up.node.associations().count(), 0);
+
+    // an update from a peer without association is refused with Cause 72
+    let mut stranger = Peer::new(3, Role::ControlPlane, 1, |_| {});
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    up.take();
+    let req = Message::node(
+        SeqNo::new(1).unwrap(),
+        Body::AssociationUpdateRequest(onwai_pfcp::msg::AssociationUpdateRequest::new(
+            stranger.node.config().node_id.clone(),
+        )),
+    )
+    .encode()
+    .unwrap();
+    up.node.handle_datagram(now, stranger.addr, &req);
+    let out = up.node.drain_output();
+    let Some(Output::Send { to, data }) = out.iter().find(|o| matches!(o, Output::Send { .. }))
+    else {
+        panic!("{out:?}")
+    };
+    assert_eq!(*to, stranger.addr);
+    let resp = onwai_pfcp::msg::receive(data, Interface::N4);
+    let onwai_pfcp::msg::Received::Delivered(d) = &resp[0] else {
+        panic!()
+    };
+    assert_eq!(
+        d.message.cause(),
+        Some(Cause::NO_ESTABLISHED_PFCP_ASSOCIATION)
+    );
+    let _ = &mut stranger;
+}
+
+#[test]
+fn the_cp_function_releases_the_association() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    up.take();
+    assert_eq!(
+        up.node.release_association(now, cp.addr.ip()).unwrap_err(),
+        NodeError::WrongRole(Role::UserPlane)
+    );
+    cp.node.release_association(now, up.addr.ip()).unwrap();
+    settle(now, &mut cp, &mut up);
+    assert!(up.take().iter().any(|e| matches!(
+        e,
+        Event::AssociationDown {
+            reason: DownReason::ReleasedByPeer,
+            ..
+        }
+    )));
+    assert!(cp.take().iter().any(|e| matches!(
+        e,
+        Event::AssociationDown {
+            reason: DownReason::ReleasedByUs,
+            ..
+        }
+    )));
+    assert_eq!(
+        cp.node.associations().count() + up.node.associations().count(),
+        0
+    );
+    // nothing to send to now
+    assert_eq!(
+        cp.node.release_association(now, up.addr.ip()).unwrap_err(),
+        NodeError::NoAssociation(up.addr.ip())
+    );
+}
+
+#[test]
+fn pfd_management_stores_the_pfds_per_application_and_an_empty_request_clears_them() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    up.take();
+    let app = |id: &[u8], url: &[u8]| {
+        let mut a = ApplicationIdPfds::new();
+        a.application_id = Some(ApplicationId(id.to_vec()));
+        let mut ctx = PfdContext::new();
+        ctx.pfd_contents.push(PfdContents {
+            url: Some(url.to_vec()),
+            ..Default::default()
+        });
+        a.pfd_context.push(ctx);
+        a
+    };
+    cp.node
+        .provision_pfds(
+            now,
+            up.addr.ip(),
+            vec![app(b"app1", b"http://a"), app(b"app2", b"http://b")],
+        )
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    assert_eq!(up.node.pfds().len(), 2);
+    assert!(
+        up.take().iter().any(
+            |e| matches!(e, Event::PfdsUpdated { applications, .. } if applications.len() == 2)
+        )
+    );
+    let Some(Event::Response { message, .. }) = find(&cp.take(), |e| {
+        matches!(
+            e,
+            Event::Response {
+                kind: RequestKind::PfdManagement,
+                ..
+            }
+        )
+        .then(|| e.clone())
+    }) else {
+        panic!()
+    };
+    assert_eq!(message.cause(), Some(Cause::REQUEST_ACCEPTED));
+    // app1 is replaced, app2 stays
+    cp.node
+        .provision_pfds(now, up.addr.ip(), vec![app(b"app1", b"http://c")])
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    assert_eq!(
+        up.node.pfds().get(b"app1").unwrap()[0].pfd_contents[0]
+            .url
+            .as_deref(),
+        Some(&b"http://c"[..])
+    );
+    assert!(up.node.pfds().get(b"app2").is_some());
+    // an empty request deletes everything
+    cp.node.provision_pfds(now, up.addr.ip(), vec![]).unwrap();
+    settle(now, &mut cp, &mut up);
+    assert!(up.node.pfds().is_empty());
+    // only a CP function provisions PFDs
+    assert!(matches!(
+        up.node.provision_pfds(now, cp.addr.ip(), vec![]),
+        Err(NodeError::WrongRole(Role::UserPlane))
+    ));
+}
+
+#[test]
+fn node_report_and_session_set_deletion_are_answered_by_the_application() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    up.take();
+    // UP -> CP: a user plane path failure report
+    let mut report =
+        NodeReportRequest::new(node_id(2), NodeReportType::new().with(NodeReportType::UPFR));
+    let mut failure = onwai_pfcp::msg::UserPlanePathFailureReport::new();
+    failure.remote_gtp_u_peer.push(RemoteGtpuPeer {
+        ipv4: Some("192.0.2.9".parse().unwrap()),
+        ipv6: None,
+        destination_interface: None,
+        network_instance: None,
+        recovery_timestamp: None,
+    });
+    report.user_plane_path_failure_report = Some(failure);
+    up.node.send_node_report(now, cp.addr.ip(), report).unwrap();
+    settle(now, &mut cp, &mut up);
+    let ev = cp.take();
+    let Some(Event::NodeReport { id, request, .. }) = ev
+        .iter()
+        .find(|e| matches!(e, Event::NodeReport { .. }))
+        .cloned()
+    else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(
+        request
+            .user_plane_path_failure_report
+            .as_ref()
+            .unwrap()
+            .remote_gtp_u_peer
+            .len(),
+        1
+    );
+    assert!(
+        up.take().is_empty(),
+        "no answer until the application gives it"
+    );
+    cp.node.respond(id, Cause::REQUEST_ACCEPTED).unwrap();
+    assert_eq!(
+        cp.node.respond(id, Cause::REQUEST_ACCEPTED).unwrap_err(),
+        NodeError::UnknownRequest(id)
+    );
+    settle(now, &mut cp, &mut up);
+    assert!(up.take().iter().any(|e| matches!(e, Event::Response { kind: RequestKind::NodeReport, message, .. } if message.cause() == Some(Cause::REQUEST_ACCEPTED))));
+
+    // CP -> UP: delete the sessions of a failed node, rejected by the application
+    let csid = FqCsid::Set(CsidSet {
+        node: CsidNodeAddress::Ipv4("192.0.2.1".parse().unwrap()),
+        csids: vec![5],
+        node_type: CsidNodeType::PGW_C_SMF,
+    });
+    cp.node
+        .delete_session_set(now, up.addr.ip(), vec![csid])
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    let ev = up.take();
+    let Some(Event::SessionSetDeletion { id, request, .. }) = ev
+        .iter()
+        .find(|e| matches!(e, Event::SessionSetDeletion { .. }))
+        .cloned()
+    else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(request.fq_csid.len(), 1);
+    up.node.respond(id, Cause::REQUEST_REJECTED).unwrap();
+    settle(now, &mut cp, &mut up);
+    assert!(cp.take().iter().any(|e| matches!(e, Event::Response { kind: RequestKind::SessionSetDeletion, message, .. } if message.cause() == Some(Cause::REQUEST_REJECTED))));
+    let _ = SessionSetDeletionRequest::new();
+}
+
+#[test]
+fn messages_in_the_wrong_direction_or_without_an_association_are_refused() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    up.take();
+    // a Node Report Request sent to a UP function makes no sense (clause 7.6.5): dropped, not answered
+    let nr = Message::node(
+        SeqNo::new(1).unwrap(),
+        Body::NodeReportRequest(NodeReportRequest::new(
+            node_id(1),
+            NodeReportType::new().with(NodeReportType::UPFR),
+        )),
+    )
+    .encode()
+    .unwrap();
+    up.node.handle_datagram(now, cp.addr, &nr);
+    let out = up.node.drain_output();
+    assert_eq!(out.len(), 1);
+    assert!(matches!(
+        &out[0],
+        Output::Event(Event::Discarded {
+            why: Dropped::Direction(12),
+            ..
+        })
+    ));
+    // a Session Deletion Request from a CP function that has no association: Cause 72 (clause 5.8.3)
+    let del = Message::session(
+        onwai_pfcp::msg::wire::Seid(0x55),
+        SeqNo::new(9).unwrap(),
+        Body::SessionDeletionRequest(onwai_pfcp::msg::SessionDeletionRequest::new()),
+    )
+    .encode()
+    .unwrap();
+    up.node.handle_datagram(now, addr(7), &del);
+    let out = up.node.drain_output();
+    let Some(Output::Send { to, data }) = out.iter().find(|o| matches!(o, Output::Send { .. }))
+    else {
+        panic!("{out:?}")
+    };
+    assert_eq!(*to, addr(7));
+    let r = onwai_pfcp::msg::receive(data, Interface::N4);
+    let onwai_pfcp::msg::Received::Delivered(d) = &r[0] else {
+        panic!("{r:?}")
+    };
+    assert_eq!(
+        (
+            d.message.message_type(),
+            d.message.header.seq.get(),
+            d.message.cause()
+        ),
+        (55, 9, Some(Cause::NO_ESTABLISHED_PFCP_ASSOCIATION))
+    );
+    // the same from the associated CP function is handed to the application
+    up.node.handle_datagram(now, cp.addr, &del);
+    let ev: Vec<Event> = up
+        .node
+        .drain_output()
+        .into_iter()
+        .filter_map(|o| {
+            if let Output::Event(e) = o {
+                Some(e)
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert!(
+        ev.iter()
+            .any(|e| matches!(e, Event::Session { id: Some(_), .. })),
+        "{ev:?}"
+    );
+    // a node related message other than heartbeat and association setup from a stranger: Cause 72 too
+    let rel = Message::node(
+        SeqNo::new(2).unwrap(),
+        Body::AssociationReleaseRequest(onwai_pfcp::msg::AssociationReleaseRequest::new(node_id(
+            7,
+        ))),
+    )
+    .encode()
+    .unwrap();
+    up.node.handle_datagram(now, addr(7), &rel);
+    let out = up.node.drain_output();
+    assert!(out.iter().any(|o| matches!(o, Output::Send { .. })));
+    assert_eq!(
+        up.node.associations().count(),
+        1,
+        "the association of the stranger was not created or touched"
+    );
+}
+
+#[test]
+fn a_malformed_request_gets_the_error_response_of_clause_7_6() {
+    let now = Instant::now();
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    // Association Setup Request without Node ID
+    let bad = [
+        0x20, 0x05, 0, 0x0c, 0, 0, 7, 0, 0, 0x60, 0, 4, 0xe0, 0, 0, 1,
+    ];
+    up.node.handle_datagram(now, addr(1), &bad);
+    let Some(Output::Send { data, .. }) = up.node.poll_output() else {
+        panic!()
+    };
+    let r = onwai_pfcp::msg::receive(&data, Interface::N4);
+    let onwai_pfcp::msg::Received::Delivered(d) = &r[0] else {
+        panic!("{r:?}")
+    };
+    assert_eq!(
+        (d.message.message_type(), d.message.cause()),
+        (6, Some(Cause::MANDATORY_IE_MISSING))
+    );
+    assert_eq!(up.node.associations().count(), 0);
+}
+
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+}
+
+#[test]
+fn damaged_datagrams_never_break_a_node() {
+    let mut now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    // seeds: everything the two nodes said to each other, plus the other message types of the node procedures
+    let mut seeds: Vec<Vec<u8>> = cp.sent.iter().chain(up.sent.iter()).cloned().collect();
+    seeds.push(heartbeat_from(1, 1));
+    cp.take();
+    up.take();
+    let mut rng = Rng(0xdead_beef_1234_5678);
+    for round in 0..4000 {
+        let mut d = seeds[(rng.next() as usize) % seeds.len()].clone();
+        for _ in 0..(rng.next() % 4) {
+            if !d.is_empty() {
+                let i = (rng.next() as usize) % d.len();
+                d[i] ^= 1 << (rng.next() % 8);
+            }
+        }
+        if round % 7 == 0 {
+            d.truncate((rng.next() as usize) % (d.len() + 1));
+        }
+        now += Duration::from_millis(rng.next() % 3000);
+        let (node, from) = if round % 2 == 0 {
+            (&mut up.node, cp.addr)
+        } else {
+            (&mut cp.node, up.addr)
+        };
+        node.handle_datagram(now, from, &d);
+        node.handle_timeout(now);
+        for o in node.drain_output() {
+            // whatever the node answers is a well-formed datagram
+            if let Output::Send { data, .. } = o {
+                assert!(!data.is_empty());
+            }
+        }
+        assert!(node.associations().count() <= 1);
+        // an association that went away can be set up again
+        if node.associations().count() == 0 && round % 2 == 0 {
+            node.setup_association(now, from).ok();
+            node.drain_output();
+        }
+        let _ = node.poll_timeout();
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "onwai-pfcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "PFCP (3GPP TS 29.244) node procedures as a sans-IO state machine: association, heartbeat, restart detection, node level messages"
+
+[dependencies]
+pfcp-msg = { path = "../pfcp-msg" }
+
+[lints]
+workspace = true

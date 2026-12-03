@@ -31,3 +31,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 8, message layer:** `Message`, `receive()` (clause 7.6 for a datagram: version, length, unknown and unexpected messages, missing and malformed IEs,
   bundling), `BadRequest::response`, per-interface validation of mandatory IEs (`check_message_ies`, `Message::encode_for`), `Header::decode_prefix` in
   `pfcp-wire`, and the `n4_session_establishment` example.
+- **Step 9, `onwai-pfcp` (node procedures):** the sans-IO `Node`: heartbeat with miss counting and path failure, restart detection from the Recovery Time
+  Stamp, Association Setup / Update / Release (both initiators), PFD Management with a `PfdStore`, Node Report and Session Set Deletion / Modification as
+  deferred requests (`Node::respond`), Cause 72 for session messages without association, direction checks; `docs/procedures.md`.
