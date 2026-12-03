@@ -52,65 +52,20 @@ fn cp_feature_bits_are_the_rows_of_table_8_2_58_1() {
     compare_features("cp", CpFunctionFeatures::KNOWN);
 }
 
-fn check<T: Ie>(ies: &[Value]) {
-    let e = &ies[usize::from(T::TYPE)];
-    assert_eq!(e["type"].as_u64().unwrap(), u64::from(T::TYPE));
-    assert_eq!(
-        norm(e["name"].as_str().unwrap()),
-        norm(T::NAME),
-        "name of IE type {}",
-        T::TYPE
-    );
-}
-
 #[test]
 fn ie_types_and_names_match_table_8_1_2_1() {
     let ies = model("ie_types.json");
     let ies = ies.as_array().unwrap();
-    check::<Cause>(ies);
-    check::<Fteid>(ies);
-    check::<OffendingIe>(ies);
-    check::<UpFunctionFeatures>(ies);
-    check::<PfcpSmReqFlags>(ies);
-    check::<PfcpSrRspFlags>(ies);
-    check::<SequenceNumber>(ies);
-    check::<Metric>(ies);
-    check::<Timer>(ies);
-    check::<PdrId>(ies);
-    check::<Fseid>(ies);
-    check::<NodeId>(ies);
-    check::<FqCsid>(ies);
-    check::<CpFunctionFeatures>(ies);
-    check::<RecoveryTimeStamp>(ies);
-    check::<TimeStamp>(ies);
-    check::<NodeReportType>(ies);
-    check::<RemoteGtpuPeer>(ies);
-    check::<OciFlags>(ies);
-    check::<PfcpAssociationReleaseRequest>(ies);
-    check::<GracefulReleasePeriod>(ies);
-    check::<FailedRuleId>(ies);
-    check::<FarId>(ies);
-    check::<QerId>(ies);
-    check::<UrrId>(ies);
-    check::<BarId>(ies);
-    check::<MarId>(ies);
-    check::<SrrId>(ies);
-    check::<DestinationInterface>(ies);
-    check::<NetworkInstance>(ies);
-    check::<InterfaceType3gpp>(ies);
-    check::<PfcpSrReqFlags>(ies);
-    check::<PfcpAuReqFlags>(ies);
-    check::<UeIpAddressPoolIdentity>(ies);
-    check::<AlternativeSmfIpAddress>(ies);
-    check::<SmfSetId>(ies);
-    check::<PfcpAsRspFlags>(ies);
-    check::<CpPfcpEntityIpAddress>(ies);
-    check::<PfcpSeReqFlags>(ies);
-    check::<UserPlaneNodeId5gs>(ies);
-    check::<PfcpAsReqFlags>(ies);
-    check::<OffendingIeInformation>(ies);
-    check::<GroupId>(ies);
-    check::<CpIpAddress>(ies);
-    check::<PfcpSdRspFlags>(ies);
-    check::<VendorSpecificNodeReportType>(ies);
+    let mut seen = BTreeSet::new();
+    for &(ty, name) in IMPLEMENTED {
+        assert!(seen.insert(ty), "IE type {ty} ({name}) is listed twice");
+        let e = &ies[usize::from(ty)];
+        assert_eq!(e["type"].as_u64().unwrap(), u64::from(ty));
+        assert_eq!(
+            norm(e["name"].as_str().unwrap()),
+            norm(name),
+            "name of IE type {ty}"
+        );
+    }
+    assert!(IMPLEMENTED.len() >= 92);
 }

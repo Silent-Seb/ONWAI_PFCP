@@ -4,10 +4,10 @@ use core::time::Duration;
 
 use pfcp_wire::{Reader, Writer};
 
-use crate::macros::uint_ie;
+use crate::macros::int_ie;
 use crate::{Ie, IeError};
 
-uint_ie! {
+int_ie! {
     /// Sequence Number (clause 8.2.33): an Unsigned32 that sequences load control and overload control information (see the
     /// Load Control Sequence Number and Overload Control Sequence Number IEs of clauses 7.5.3.3 and 7.5.3.4; this is IE type 52,
     /// it is **not** the 24-bit sequence number of the PFCP header).
@@ -140,37 +140,37 @@ timer_ie! {
     GracefulReleasePeriod, type 112, "Graceful Release Period"
 }
 
-uint_ie! {
+int_ie! {
     /// PDR ID (clause 8.2.36): the identifier of a Packet Detection Rule within a PFCP session.
     PdrId, type 56, "PDR ID", u16
 }
 
-uint_ie! {
+int_ie! {
     /// FAR ID (clause 8.2.74): Forwarding Action Rule ID. Bit 8 of the first octet marks a rule predefined in the UP function.
     FarId, type 108, "FAR ID", u32
 }
 
-uint_ie! {
+int_ie! {
     /// QER ID (clause 8.2.75): QoS Enforcement Rule ID. Bit 8 of the first octet marks a predefined rule.
     QerId, type 109, "QER ID", u32
 }
 
-uint_ie! {
+int_ie! {
     /// URR ID (clause 8.2.54): Usage Reporting Rule ID. Bit 8 of the first octet marks a predefined rule.
     UrrId, type 81, "URR ID", u32
 }
 
-uint_ie! {
+int_ie! {
     /// BAR ID (clause 8.2.57): Buffering Action Rule ID.
     BarId, type 88, "BAR ID", u8
 }
 
-uint_ie! {
+int_ie! {
     /// MAR ID (clause 8.2.123): Multi-Access Rule ID.
     MarId, type 170, "MAR ID", u16
 }
 
-uint_ie! {
+int_ie! {
     /// SRR ID (clause 8.2.151): Session Reporting Rule ID.
     SrrId, type 215, "SRR ID", u8
 }

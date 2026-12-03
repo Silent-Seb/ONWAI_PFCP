@@ -17,3 +17,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 3, `pfcp-ie` (identity, node, association):** the `Ie` trait and `IeError`, the flag/feature `Bitmap` machinery, and 46 leaf IEs (Cause,
   Node ID, F-SEID, F-TEID, FQ-CSID, timestamps, UP/CP Function Features with all Rel-20 bits, the `PFCP..-Flags` IEs, Remote GTP-U Peer, timers, rule IDs,
   Failed Rule ID, SMF/CP addresses, ...). `tools/extract_29244_model.py` also writes `specs/model/features.json` (Tables 8.2.25-1, 8.2.58-1).
+- **Step 4, `pfcp-ie` (packet detection, Ethernet, TSC):** 46 more leaf IEs, 92 in total (SDF Filter, UE IP Address, Outer Header Removal, QFI,
+  MAC address, C-TAG/S-TAG, User ID, IP Multicast Address, Local Ingress Tunnel, TSN time/rate IEs, ...); `pfcp_ie::IMPLEMENTED` registry checked
+  against Table 8.1.2-1; `int_ie!`, `bytes_ie!`, `ntp_ie!` macros.

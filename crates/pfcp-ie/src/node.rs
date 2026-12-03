@@ -5,6 +5,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use pfcp_wire::{Reader, Seid, Writer};
 
+use crate::macros::ntp_ie;
 use crate::util::{read_addrs, write_addrs};
 use crate::{Fqdn, Ie, IeError, NtpTimestamp};
 
@@ -235,28 +236,6 @@ impl Ie for FqCsid {
         }
         Ok(())
     }
-}
-
-macro_rules! ntp_ie {
-    ($(#[$meta:meta])* $name:ident, type $ty:expr, $label:expr) => {
-        $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-        pub struct $name(pub NtpTimestamp);
-
-        impl Ie for $name {
-            const TYPE: u16 = $ty;
-            const NAME: &'static str = $label;
-
-            fn decode_value(data: &[u8]) -> Result<Self, IeError> {
-                Ok($name(NtpTimestamp(Reader::new(data).u32()?)))
-            }
-
-            fn encode_value(&self, w: &mut Writer) -> Result<(), IeError> {
-                w.put_u32((self.0).0);
-                Ok(())
-            }
-        }
-    };
 }
 
 ntp_ie! {

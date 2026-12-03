@@ -5,11 +5,11 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use pfcp_wire::{Reader, Writer};
 
-use crate::macros::uint_ie;
+use crate::macros::int_ie;
 use crate::util::{read_addrs, write_addrs};
 use crate::{Fqdn, Ie, IeError};
 
-uint_ie! {
+int_ie! {
     /// Offending IE (clause 8.2.22): the type of the IE that made a request fail (a mandatory or conditional IE that is faulty or missing).
     OffendingIe, type 40, "Offending IE", u16
 }

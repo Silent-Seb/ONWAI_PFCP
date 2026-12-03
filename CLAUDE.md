@@ -18,6 +18,8 @@ Rust library for PFCP (TS 29.244 Rel-20 v20.1.0): the control-plane / user-plane
 - Leaf IEs (`crates/pfcp-ie`) are hand-written: each has a doc comment quoting the clause and Table/Figure, a round-trip test, and at least
   one vector that does not come from our own encoder. Reserved/spare bits: set to 0 on encode, ignored on decode (clause 8.1.1), but a
   re-encode of a decoded IE keeps what the spec says must be kept. Extension octets after the defined ones are tolerated on decode.
+- Every new leaf IE is added to `IMPLEMENTED` in `crates/pfcp-ie/src/lib.rs` (`tests/model.rs` then checks its type value and name against
+  Table 8.1.2-1) and gets a hand-vector test whose bytes are written from the clause's figure, not produced by the encoder.
 - An IE or message we cannot decode must not be lost: it is kept as a raw TLV (`RawIe`) and re-encoded byte-identical.
 - Presence (M/C/O), multiplicity and per-interface applicability come from the model, never from memory. Only mandatory presence, malformed
   length/flags and interface applicability are checked (conditional rules need state; permanent limit, documented).
