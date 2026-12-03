@@ -31,6 +31,12 @@
 //!   [`Event::LoadUpdated`], [`Event::OverloadUpdated`], [`Event::OverloadEnded`]) and **throttles** its requests with the "Loss"
 //!   algorithm of Annex A.1 and the message prioritization of 6.2.4.5 ([`NodeError::Throttled`], [`Class`]).
 //!
+//! Session procedures (step 11): [`Node::respond_session`] answers a delivered session request with a response that the application built
+//! (it copies the sequence number and priority of the request, is checked against the tables of the interface, is kept for
+//! retransmissions and carries the UP function's Load/Overload Control Information); [`SessionIds`] applies the SEID rules of clause
+//! 7.2.2.4.2; the [`profile`] module assembles the messages of 4G CUPS ([`profile::eps`]) and 5GS ([`profile::fivegs`]). The session and
+//! rule state stays with the application.
+//!
 //! A peer is identified by its **IP address**: the association is found from the source address of its datagrams whatever the source
 //! port, and our requests go to port 8805 (or the port given to [`Node::setup_association`]).
 
@@ -38,6 +44,8 @@ mod config;
 mod load;
 mod node;
 mod pfd;
+pub mod profile;
+mod session;
 
 pub use config::{Config, HeartbeatConfig, Role};
 pub use load::{
@@ -50,3 +58,4 @@ pub use node::{
 };
 pub use pfcp_msg as msg;
 pub use pfd::PfdStore;
+pub use session::SessionIds;

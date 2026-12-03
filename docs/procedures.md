@@ -58,6 +58,32 @@ requests to one peer go through `send_session_requests`: if both sides announced
 payloads as `max_bundle_len` (default 1400) allows, otherwise one by one. Each has its own sequence number and is retransmitted alone (clause
 6.5, note 3), so the FO flag of the first transmission is not part of what is repeated.
 
+## Session procedures and the 4G/5G builders (step 11)
+
+The node does not keep sessions; it carries their messages. For a PFCP session the application keeps a `SessionIds { local, remote }`:
+
+| Message | SEID in the header | Where the SEIDs come from |
+|---|---|---|
+| Session Establishment Request (CP to UP) | **0** (clause 7.2.2.4.2) | the CP function's SEID travels in the F-SEID IE |
+| Session Establishment Response | the CP function's SEID | `SessionIds::from_establishment_request` on the UP side; the response's F-SEID carries the UP function's SEID, `learn_from_response` on the CP side |
+| every later request or response, either direction | the **receiver's** SEID | `SessionIds::request_seid` / `response_seid` |
+
+`Node::send_session_request` (CP: establishment, modification, deletion; UP: report) queues the request like every other (T1/N1, throttling,
+bundling, priority). The UP function receives `Event::Session { id: Some(id), delivered }`, decides, and answers with
+`Node::respond_session(id, remote_seid, response_body)`; the CP function receives the answer as `Event::Response { kind: Session(request type) }`.
+A response of the wrong type is refused (`NodeError::WrongResponse`) and the request stays open; an invalid one (per-interface tables) gives
+`NodeError::Send` and also stays open. A retransmission of the request gets the same response octets. Responses are matched to requests by peer
+IP address and sequence number, as clause 6.4 says; the SEID in the header is for the application to check.
+
+**Builders** (`onwai_pfcp::profile`, state-free, they return the generated structs to be completed): `rules` (GTP-U tunnel PDR, downlink PDR with
+the UE address as destination, forwarding / buffering FAR, QER, volume URR, `update_downlink_far`), `eps` (`sxa_session_establishment` for the
+SGW-U, `sxb_session_establishment` for the PGW-U, `downlink_tunnel_update`, deletion), `fivegs` (`pdu_session_establishment`, `gnb_tunnel_update`,
+`ul_cl_branch`, `usage_report`, `final_usage_report`, `downlink_data_notification`, `usage_notification`). The tests build each message and check it
+against the tables of its own reference point (`Message::encode_for`) and decode it without findings; this is how it was found, for example, that
+on **Sxa** the Precedence of a PDR and the QERs do not exist (SGW-U: two tunnels, no rule priorities, bit rates are the PGW-U's), and that an
+**N4mb** session needs a PDR with Precedence and a FAR. ATSSS (MAR with steering functionality and mode, MPTCP control information) and MBS (N4mb
+control information with PLLSSM) have spot-check tests that build the typed messages by hand.
+
 ## Load and overload control (clauses 6.2.3, 6.2.4, Annex A.1)
 
 | Side | What | How |

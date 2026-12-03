@@ -25,9 +25,37 @@ impl Bit {
 }
 
 /// The octets of a flag or feature value. Octets and bits this crate has no name for are kept, so decode then encode is lossless.
-#[derive(Clone, PartialEq, Eq, Hash, Default)]
+///
+/// Two values are **equal** if the same bits are set: zero octets at the end do not count (a value built with `new()` has none, the same
+/// value decoded from the wire has the zero octets that pad it to its minimum length).
+#[derive(Clone, Default)]
 pub struct Bitmap {
     octets: Vec<u8>,
+}
+
+impl Bitmap {
+    fn significant(&self) -> &[u8] {
+        let n = self
+            .octets
+            .iter()
+            .rposition(|&o| o != 0)
+            .map_or(0, |i| i + 1);
+        &self.octets[..n]
+    }
+}
+
+impl PartialEq for Bitmap {
+    fn eq(&self, other: &Self) -> bool {
+        self.significant() == other.significant()
+    }
+}
+
+impl Eq for Bitmap {}
+
+impl core::hash::Hash for Bitmap {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.significant().hash(state);
+    }
 }
 
 impl Bitmap {
@@ -200,3 +228,20 @@ macro_rules! bitmap_ie {
     };
 }
 pub(crate) use bitmap_ie;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trailing_zero_octets_do_not_make_values_different() {
+        let a = Bitmap::from_octets(vec![0x04]);
+        let b = Bitmap::from_octets(vec![0x04, 0x00, 0x00]);
+        assert_eq!(a, b);
+        assert_ne!(a, Bitmap::from_octets(vec![0x04, 0x01]));
+        assert_ne!(a, Bitmap::from_octets(vec![0x00, 0x04]));
+        assert_eq!(Bitmap::default(), Bitmap::from_octets(vec![0, 0]));
+        // the octets themselves are kept for the encoder
+        assert_eq!(b.octets(), &[0x04, 0x00, 0x00]);
+    }
+}

@@ -256,6 +256,9 @@ pub enum NodeError {
     Send(SendError),
     /// Not a session related request (the message type is given), which is what [`Node::send_session_request`] sends.
     NotASessionRequest(u8),
+    /// [`Node::respond_session`] with a response of another type than the request needs (clause 7.4: a request is answered by the
+    /// message with the next type).
+    WrongResponse { expected: u8, got: u8 },
     /// The peer asked for a traffic reduction (Overload Control, clause 6.2.4) and this request was among those to be thrown away
     /// (message throttling, clause 6.2.4.4). Redirect it to another UP function or fail it as if the peer had rejected it.
     Throttled {
@@ -279,6 +282,12 @@ impl core::fmt::Display for NodeError {
             NodeError::Send(e) => write!(f, "{e}"),
             NodeError::NotASessionRequest(t) => {
                 write!(f, "message type {t} is not a session related request")
+            }
+            NodeError::WrongResponse { expected, got } => {
+                write!(
+                    f,
+                    "the request needs a response of type {expected}, not {got}"
+                )
             }
             NodeError::Throttled { peer, reduction } => {
                 write!(f, "throttled: {peer} asked for {reduction}% less requests")
@@ -1928,5 +1937,54 @@ impl Node {
                 OverloadChange::Ignored | OverloadChange::Quiet => {}
             }
         }
+    }
+}
+
+impl Node {
+    /// Answer a session related request that [`Event::Session`] delivered with an `id`: `body` is the response (Session Establishment,
+    /// Modification, Deletion or Report Response), `remote_seid` the SEID for its header (the peer's: the SEID of the CP function's
+    /// F-SEID for an establishment, otherwise the one stored with the session; 0 if there is none, see [`crate::SessionIds`]).
+    ///
+    /// The response copies the sequence number and the message priority of the request (clause 6.2.4.5.2), carries the UP function's
+    /// Load/Overload Control Information (see [`Node::attach_load_information`]), is checked against the tables of the node's
+    /// interface and is kept to answer retransmissions of the request. If it is not valid the request stays open and the error says
+    /// what is wrong.
+    pub fn respond_session(
+        &mut self,
+        id: RequestId,
+        remote_seid: Seid,
+        mut body: Body,
+    ) -> Result<(), NodeError> {
+        let (from, header) = {
+            let d = self
+                .deferred
+                .get(&id)
+                .ok_or(NodeError::UnknownRequest(id))?;
+            (d.from, d.header)
+        };
+        let request_type = header.message_type;
+        if !is_session_related(request_type) {
+            return Err(NodeError::NotASessionRequest(request_type));
+        }
+        let got = body.message_type();
+        if got != request_type + 1 {
+            return Err(NodeError::WrongResponse {
+                expected: request_type + 1,
+                got,
+            });
+        }
+        self.attach_load_information(from.ip(), &mut body);
+        let mut msg = Message::session(remote_seid, header.seq, body);
+        msg.header.priority = header.priority;
+        msg.encode_for(self.cfg.interface)
+            .map_err(NodeError::Send)?;
+        let d = self.deferred.remove(&id).expect("checked above");
+        self.answering = Some(Answering {
+            key: (d.from, header.seq.get(), request_type),
+            fingerprint: d.fingerprint,
+        });
+        self.send(from, &msg);
+        self.answering = None;
+        Ok(())
     }
 }

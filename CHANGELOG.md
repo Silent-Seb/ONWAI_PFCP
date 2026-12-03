@@ -40,3 +40,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   (`LoadAdvertiser`, `PeerLoad`, new events) and the "Loss" throttling of Annex A.1 with message prioritization (`Class`, `NodeError::Throttled`).
   **Changed:** `Config::response_timeout` and `HeartbeatConfig::timeout` are replaced by `t1` / `n1`; `HeartbeatConfig::miss_limit` now counts Heartbeat
   Requests that used up their retransmissions (default 1).
+- **Step 11, `onwai-pfcp` (session procedures, 4G/5G builders):** `SessionIds` (SEID rules), `Node::respond_session`, session responses matched to their requests,
+  and the state-free message builders `profile::rules`, `profile::eps` (Sxa, Sxb) and `profile::fivegs` (N4: PDU session, UL CL, reports), each validated against the
+  tables of its own reference point. **Changed:** `pfcp_ie::Bitmap` equality and hash ignore trailing zero octets.
