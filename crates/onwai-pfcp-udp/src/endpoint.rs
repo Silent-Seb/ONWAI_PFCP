@@ -6,8 +6,8 @@ use std::time::Instant;
 use onwai_pfcp::msg::ie::Cause;
 use onwai_pfcp::msg::wire::{Seid, SeqNo};
 use onwai_pfcp::msg::{
-    ApplicationIdPfds, AssociationUpdateRequest, Body, Message, NodeReportRequest,
-    SessionSetDeletionRequest,
+    ApplicationIdPfds, AssociationSetupRequest, AssociationUpdateRequest, Body, Message,
+    NodeReportRequest, PfcpSessionChangeInfo, SessionSetDeletionRequest,
 };
 use onwai_pfcp::{
     AssociationInfo, Config, Event, Failure, Node, NodeError, Output, RequestId, RequestKind,
@@ -44,8 +44,16 @@ impl core::fmt::Debug for Impairment {
 type Exec = Box<dyn FnOnce(&mut Node, Instant) + Send>;
 type Start = Box<dyn FnOnce(&mut Node, Instant) -> Result<Key, NodeError> + Send>;
 
+type StartMany =
+    Box<dyn FnOnce(&mut Node, Instant) -> Result<Vec<Result<Key, NodeError>>, NodeError> + Send>;
+
 enum Command {
     Exec(Exec),
+    /// Several requests started together (bundled session requests): one reply per request, in order.
+    Requests {
+        start: StartMany,
+        replies: Vec<oneshot::Sender<Result<Event, Error>>>,
+    },
     Request {
         start: Start,
         reply: oneshot::Sender<Result<Event, Error>>,
@@ -172,6 +180,26 @@ impl Driver {
     fn command(&mut self, c: Command) {
         match c {
             Command::Exec(f) => f(&mut self.node, now()),
+            Command::Requests { start, replies } => {
+                self.waiters.retain(|(_, w)| !w.is_closed());
+                match start(&mut self.node, now()) {
+                    Ok(keys) => {
+                        for (key, reply) in keys.into_iter().zip(replies) {
+                            match key {
+                                Ok(k) => self.waiters.push((k, reply)),
+                                Err(e) => {
+                                    let _ = reply.send(Err(Error::Node(e)));
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        for reply in replies {
+                            let _ = reply.send(Err(Error::Node(e.clone())));
+                        }
+                    }
+                }
+            }
             Command::Request { start, reply } => match start(&mut self.node, now()) {
                 Ok(key) => {
                     // futures that were dropped no longer wait
@@ -401,8 +429,18 @@ impl Endpoint {
 
     /// Set up the association with the node at `peer` (clause 6.2.6). Ends when the association is up, with what is known about it.
     pub async fn setup_association(&self, peer: SocketAddr) -> Result<AssociationInfo, Error> {
+        self.setup_association_with(peer, |_| {}).await
+    }
+
+    /// [`Endpoint::setup_association`] with `build` adding to the request, which already carries our Node ID, Recovery Time Stamp and
+    /// features (see [`onwai_pfcp::Node::setup_association_with`]).
+    pub async fn setup_association_with(
+        &self,
+        peer: SocketAddr,
+        build: impl FnOnce(&mut AssociationSetupRequest) + Send + 'static,
+    ) -> Result<AssociationInfo, Error> {
         self.request(move |n, now| {
-            n.setup_association(now, peer)?;
+            n.setup_association_with(now, peer, build)?;
             Ok(Key::Node(peer.ip(), RequestKind::AssociationSetup))
         })
         .await?;
@@ -472,6 +510,19 @@ impl Endpoint {
         .await
     }
 
+    /// Ask the UP function to send the Session Report Requests of PFCP sessions to another SMF (CP function, clause 7.4.7).
+    pub async fn modify_session_set(
+        &self,
+        peer: IpAddr,
+        info: Vec<PfcpSessionChangeInfo>,
+    ) -> Result<Message, Error> {
+        self.response(move |n, now| {
+            n.modify_session_set(now, peer, info)?;
+            Ok(Key::Node(peer, RequestKind::SessionSetModification))
+        })
+        .await
+    }
+
     // ---- sessions ----
 
     /// Send a session related request (see [`onwai_pfcp::Node::send_session_request`]) and wait for the response. A throttled request
@@ -486,6 +537,43 @@ impl Endpoint {
             Ok(Key::Session(peer, seq))
         })
         .await
+    }
+
+    /// Send several session related requests to one peer, bundled in as few datagrams as possible if both sides announced the BUNDL
+    /// feature (see [`onwai_pfcp::Node::send_session_requests`]), and wait for all the responses. The outcome of each request is in the
+    /// order of `requests` (each has its own `Err`, e.g. `NoAssociation` or `Throttled`); the call itself fails only if the endpoint is closed.
+    pub async fn send_session_requests(
+        &self,
+        peer: IpAddr,
+        requests: Vec<SessionRequest>,
+    ) -> Result<Vec<Result<Message, Error>>, Error> {
+        let mut replies = Vec::with_capacity(requests.len());
+        let mut receivers = Vec::with_capacity(requests.len());
+        for _ in &requests {
+            let (tx, rx) = oneshot::channel();
+            replies.push(tx);
+            receivers.push(rx);
+        }
+        let start: StartMany = Box::new(move |n, now| {
+            let seqs = n.send_session_requests(now, peer, requests)?;
+            Ok(seqs
+                .into_iter()
+                .map(|r| r.map(|seq| Key::Session(peer, seq)))
+                .collect())
+        });
+        self.commands
+            .send(Command::Requests { start, replies })
+            .await
+            .map_err(|_| Error::Closed)?;
+        let mut out = Vec::with_capacity(receivers.len());
+        for rx in receivers {
+            out.push(match rx.await.map_err(|_| Error::Closed)? {
+                Ok(Event::Response { message, .. }) => Ok(*message),
+                Ok(_) => Err(Error::Closed),
+                Err(e) => Err(e),
+            });
+        }
+        Ok(out)
     }
 
     /// Answer a request that an event delivered with an id (node report, session set deletion or modification) with a Cause.

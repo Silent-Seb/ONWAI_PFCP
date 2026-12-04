@@ -115,3 +115,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Fixed (`onwai-pfcp`), PFD Management:** an Application ID's PFDs IE that could not be decoded was taken as absent, so a request with only that IE deleted **every** stored PFD and was answered with success; one whose PFD
   context lost its PFD Contents was stored empty. Such an application is now a failure: the request is refused as a whole (Cause 68/69 with Offending IE 58) or, if the CP and UP functions both announced
   **PAPFD**, the other applications are stored and the response is "Request partially accepted" with a PFD Partial Failure Information per failed application (clause 5.42; it was not implemented).
+- **`onwai-pfcp-udp`:** the endpoint lacked what the node has: `setup_association_with` (add to the setup request: SMF set, UE IP address pools, ...), `modify_session_set` (Session Set Modification) and
+  `send_session_requests` (bundled session requests, one outcome per request). **Fixed (`onwai-pfcp`):** `Node::modify_session_set` refuses a UP function that did not announce RESPS, which clause 7.4.7.1 requires
+  (`NodeError::FeatureNotSupported`, new variant).

@@ -301,6 +301,134 @@ async fn a_flood_of_garbage_does_not_grow_the_event_queue_without_bound() {
     assert!(up.dropped_events() > 0, "{queued} queued, none dropped");
 }
 
+/// Several session requests at once (bundled, the two sides announced BUNDL) and the SMF set deletion/modification helpers.
+#[tokio::test]
+async fn several_session_requests_are_sent_bundled_and_answered_one_by_one() {
+    use onwai_pfcp::msg::ie::{CpFunctionFeatures, Fseid, PdnType, UpFunctionFeatures};
+    use onwai_pfcp::msg::wire::Seid;
+    use onwai_pfcp::msg::{Body, Message};
+    use onwai_pfcp::profile::{fivegs, rules};
+    use onwai_pfcp::{SendOptions, SessionRequest};
+
+    let (cp_s, mut cp_c, up_s, mut up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    cp_c.cp_features = CpFunctionFeatures::new().with(CpFunctionFeatures::BUNDL);
+    up_c.up_features = UpFunctionFeatures::new().with(UpFunctionFeatures::BUNDL);
+    let up_addr = up_s.local_addr().unwrap();
+    let cp = Endpoint::from_socket(cp_s, cp_c).unwrap();
+    let up = Endpoint::from_socket(up_s, up_c).unwrap();
+    let server = tokio::spawn(common::serve_up(up, false));
+    cp.setup_association(up_addr).await.unwrap();
+    assert!(
+        cp.with_node(move |n, _| n.bundling_enabled(up_addr.ip()))
+            .await
+            .unwrap()
+    );
+    let request = |seid: u64| {
+        let req = fivegs::pdu_session_establishment(&fivegs::PduSession {
+            smf_node_id: onwai_pfcp::msg::ie::NodeId::Ipv4("127.0.0.1".parse().unwrap()),
+            smf_f_seid: Fseid {
+                seid: Seid(seid),
+                ipv4: Some("127.0.0.1".parse().unwrap()),
+                ipv6: None,
+            },
+            dnn: "internet",
+            pdn_type: PdnType::IPV4,
+            ue_ip: rules::ue_ipv4_choose(),
+            s_nssai: None,
+            qfi: 9,
+            n3_local: rules::choose_teid(true, false),
+            gnb: None,
+            session_ambr_kbps: None,
+            volume_threshold: None,
+        })
+        .unwrap();
+        SessionRequest {
+            seid: Seid(0),
+            body: Body::SessionEstablishmentRequest(req),
+            options: SendOptions::default(),
+        }
+    };
+    let results = cp
+        .send_session_requests(
+            up_addr.ip(),
+            vec![request(0x10), request(0x11), request(0x12)],
+        )
+        .await
+        .unwrap();
+    assert_eq!(results.len(), 3);
+    for r in results {
+        let m: Message = r.expect("a response");
+        assert!(matches!(m.body, Body::SessionEstablishmentResponse(_)));
+    }
+    // without an association each request fails by itself
+    let stranger: std::net::IpAddr = "127.0.0.9".parse().unwrap();
+    let results = cp
+        .send_session_requests(stranger, vec![request(0x20)])
+        .await
+        .unwrap();
+    assert!(matches!(
+        results[0],
+        Err(Error::Node(onwai_pfcp::NodeError::NoAssociation(_)))
+    ));
+    server.abort();
+}
+
+/// `setup_association_with` adds to the request, `modify_session_set` is a node level request like the others.
+#[tokio::test]
+async fn the_setup_request_can_be_extended_and_session_sets_modified() {
+    use onwai_pfcp::msg::ie::{AlternativeSmfIpAddress, Cause};
+    use onwai_pfcp::msg::{Body, SessionSetModificationResponse};
+
+    let (cp_s, cp_c, up_s, mut up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    up_c.up_features = onwai_pfcp::msg::ie::UpFunctionFeatures::new()
+        .with(onwai_pfcp::msg::ie::UpFunctionFeatures::RESPS);
+    let up_addr = up_s.local_addr().unwrap();
+    let cp = Endpoint::from_socket(cp_s, cp_c).unwrap();
+    let mut up = Endpoint::from_socket(up_s, up_c).unwrap();
+    let info = cp
+        .setup_association_with(up_addr, |r| {
+            r.alternative_smf_ip_address.push(AlternativeSmfIpAddress {
+                ipv4: Some([127, 0, 0, 9].into()),
+                ipv6: None,
+                preferred: false,
+            });
+        })
+        .await
+        .unwrap();
+    assert!(info.we_initiated);
+    let peer_ip = cp.local_addr().ip();
+    let stored = up
+        .with_node(move |n, _| n.association(peer_ip).map(|a| a.alternative_smf_ips.len()))
+        .await
+        .unwrap();
+    assert_eq!(stored, Some(1));
+    // the UP function answers a Session Set Modification Request from its event loop
+    let answering = tokio::spawn(async move {
+        while let Some(e) = up.next_event().await {
+            if let onwai_pfcp::Event::SessionSetModification { id, .. } = e {
+                up.respond(id, Cause::REQUEST_ACCEPTED).await.unwrap();
+                return up;
+            }
+        }
+        up
+    });
+    let mut change = onwai_pfcp::msg::PfcpSessionChangeInfo::new();
+    change.alternative_smf_pgw_c_ip_address = Some(AlternativeSmfIpAddress {
+        ipv4: Some([127, 0, 0, 9].into()),
+        ipv6: None,
+        preferred: false,
+    });
+    let m = cp
+        .modify_session_set(up_addr.ip(), vec![change])
+        .await
+        .expect("a response");
+    assert!(matches!(
+        m.body,
+        Body::SessionSetModificationResponse(SessionSetModificationResponse { .. })
+    ));
+    let _ = answering.await;
+}
+
 /// Does a socket bound to `[::]` carry IPv4 on this host (dual stack)? Linux does unless `bindv6only` is set.
 fn dual_stack_available() -> bool {
     std::fs::read_to_string("/proc/sys/net/ipv6/bindv6only").is_ok_and(|s| s.trim() == "0")

@@ -277,6 +277,8 @@ pub enum NodeError {
     UnknownRequest(RequestId),
     /// The node is at [`Config::max_associations`] and the peer is not one it has an association with.
     AssociationLimit { max: usize },
+    /// The procedure needs a feature the peer did not announce (the Association Setup or Update of the peer carries the features).
+    FeatureNotSupported { peer: IpAddr, feature: &'static str },
     /// The UP function announced that it will shut down gracefully (clause 5.8.2): a CP function does not establish new PFCP sessions on it.
     PeerShuttingDown(IpAddr),
     /// The message is invalid for the interface or could not be encoded.
@@ -308,6 +310,9 @@ impl core::fmt::Display for NodeError {
             }
             NodeError::AssociationLimit { max } => {
                 write!(f, "the limit of {max} PFCP associations is reached")
+            }
+            NodeError::FeatureNotSupported { peer, feature } => {
+                write!(f, "{peer} did not announce the {feature} feature")
             }
             NodeError::PeerShuttingDown(ip) => {
                 write!(
@@ -1064,6 +1069,19 @@ impl Node {
             return Err(NodeError::WrongRole(self.cfg.role));
         }
         let idx = self.established(peer)?;
+        // "This procedure shall only be performed if the UP function indicated support of the RESPS feature" (clause 7.4.7.1)
+        if !self.assocs[idx]
+            .info
+            .features
+            .up
+            .as_ref()
+            .is_some_and(|f| f.contains(UpFunctionFeatures::RESPS))
+        {
+            return Err(NodeError::FeatureNotSupported {
+                peer,
+                feature: "RESPS",
+            });
+        }
         let to = self.assocs[idx].info.peer;
         let mut req = SessionSetModificationRequest::new();
         req.node_id = Some(self.cfg.node_id.clone());

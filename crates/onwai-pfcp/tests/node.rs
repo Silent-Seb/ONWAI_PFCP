@@ -2116,3 +2116,39 @@ fn a_malformed_mandatory_repeated_ie_makes_the_request_bad_instead_of_vanishing(
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn a_session_set_modification_needs_the_resps_feature_of_the_up_function() {
+    let now = Instant::now();
+    let change = || {
+        let mut c = onwai_pfcp::msg::PfcpSessionChangeInfo::new();
+        c.alternative_smf_pgw_c_ip_address = Some(AlternativeSmfIpAddress {
+            ipv4: Some([127, 0, 0, 9].into()),
+            ipv6: None,
+            preferred: false,
+        });
+        c
+    };
+    // without the feature
+    let (mut cp, up) = pair(now);
+    assert_eq!(
+        cp.node
+            .modify_session_set(now, up.addr.ip(), vec![change()])
+            .unwrap_err(),
+        NodeError::FeatureNotSupported {
+            peer: up.addr.ip(),
+            feature: "RESPS"
+        }
+    );
+    // with it
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| {
+        c.up_features = UpFunctionFeatures::new().with(UpFunctionFeatures::RESPS)
+    });
+    setup_from(now, &mut cp, &mut up);
+    assert!(
+        cp.node
+            .modify_session_set(now, up.addr.ip(), vec![change()])
+            .is_ok()
+    );
+}
