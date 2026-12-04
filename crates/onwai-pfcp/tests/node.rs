@@ -1522,3 +1522,56 @@ fn a_cp_function_sends_no_new_session_to_a_up_function_that_will_shut_down() {
         NodeError::PeerShuttingDown(up.addr.ip())
     );
 }
+
+#[test]
+fn the_other_smfs_of_an_smf_set_may_use_the_association_of_the_one_that_set_it_up() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    // the Association Setup Request names the SMF set's other address
+    cp.node
+        .setup_association_with(now, up.addr, |r| {
+            r.alternative_smf_ip_address.push(AlternativeSmfIpAddress {
+                ipv4: Some([127, 0, 0, 7].into()),
+                ipv6: None,
+                preferred: false,
+            });
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    let other: SocketAddr = "127.0.0.7:40000".parse().unwrap();
+    assert_eq!(up.node.associations().count(), 1);
+    // an Association Update from the other SMF needs the association (a Heartbeat would not)
+    let update = Message::node(
+        SeqNo::new(77).unwrap(),
+        Body::AssociationUpdateRequest(onwai_pfcp::msg::AssociationUpdateRequest::new(node_id(1))),
+    )
+    .encode()
+    .unwrap();
+    up.node.handle_datagram(now, other, &update);
+    let out = up.node.drain_output();
+    assert!(
+        out.iter()
+            .any(|o| matches!(o, Output::Event(Event::AssociationUpdated { .. }))),
+        "{out:?}"
+    );
+    // an address that nobody announced is still refused
+    let stranger: SocketAddr = "127.0.0.8:40000".parse().unwrap();
+    up.node.handle_datagram(now, stranger, &update);
+    let out = up.node.drain_output();
+    assert!(
+        out.iter()
+            .any(|o| matches!(o, Output::Send { data, .. } if data[1] == 8)),
+        "{out:?}"
+    );
+    assert!(
+        out.iter().any(|o| matches!(
+            o,
+            Output::Event(Event::Discarded {
+                why: Dropped::NoAssociation(7),
+                ..
+            })
+        )),
+        "{out:?}"
+    );
+}

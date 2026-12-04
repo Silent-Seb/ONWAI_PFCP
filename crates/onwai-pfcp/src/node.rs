@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
+use pfcp_msg::Interface;
 use pfcp_msg::ie::{
-    Cause, CpFunctionFeatures, Ie, NodeId, NtpTimestamp, OffendingIe, PfcpAsReqFlags,
-    PfcpAsRspFlags, PfcpAssociationReleaseRequest, RecoveryTimeStamp, TimerState,
+    AlternativeSmfIpAddress, Cause, CpFunctionFeatures, Ie, NodeId, NtpTimestamp, OffendingIe,
+    PfcpAsReqFlags, PfcpAsRspFlags, PfcpAssociationReleaseRequest, RecoveryTimeStamp, TimerState,
     UpFunctionFeatures,
 };
 use pfcp_msg::wire::{Header, Priority, Seid, SeqNo};
@@ -328,6 +329,8 @@ impl std::error::Error for NodeError {}
 struct Assoc {
     info: AssociationInfo,
     aliases: Vec<IpAddr>,
+    /// Other addresses of the peer's SMF set that may send requests on this association (Alternative SMF IP Address IEs, clause 5.22.2).
+    alternatives: Vec<IpAddr>,
     next_hb: Instant,
     /// Heartbeat Requests in a row that got no response after their retransmissions.
     missed: u32,
@@ -524,9 +527,9 @@ impl Node {
     }
 
     fn assoc_idx(&self, ip: IpAddr) -> Option<usize> {
-        self.assocs
-            .iter()
-            .position(|a| a.info.peer.ip() == ip || a.aliases.contains(&ip))
+        self.assocs.iter().position(|a| {
+            a.info.peer.ip() == ip || a.aliases.contains(&ip) || a.alternatives.contains(&ip)
+        })
     }
 
     /// Send a message. A response is also kept, to answer a retransmission of its request with the same octets (clause 6.4).
@@ -1361,6 +1364,37 @@ impl Node {
         }
     }
 
+    /// The association of `ip` also takes requests from the other SMFs of its SMF set (clause 5.22.2: "the UPF shall allow the related PFCP
+    /// request to come from any other SMF from the same SMF set"), which the Alternative SMF IP Address IEs of the Association Setup or
+    /// Update Request name. N4 and N4mb only. An address that already leads to another association stays with that one.
+    fn set_alternatives(&mut self, ip: IpAddr, alternatives: &[AlternativeSmfIpAddress]) {
+        const MAX: usize = 64;
+        if !matches!(self.cfg.interface, Interface::N4 | Interface::N4mb) {
+            return;
+        }
+        let Some(idx) = self.assoc_idx(ip) else {
+            return;
+        };
+        let mut list: Vec<IpAddr> = Vec::new();
+        for a in alternatives {
+            for addr in [a.ipv4.map(IpAddr::V4), a.ipv6.map(IpAddr::V6)]
+                .into_iter()
+                .flatten()
+            {
+                let taken = self.assocs.iter().enumerate().any(|(i, x)| {
+                    i != idx
+                        && (x.info.peer.ip() == addr
+                            || x.aliases.contains(&addr)
+                            || x.alternatives.contains(&addr))
+                });
+                if !taken && !list.contains(&addr) && list.len() < MAX {
+                    list.push(addr);
+                }
+            }
+        }
+        self.assocs[idx].alternatives = list;
+    }
+
     /// Would an association with `ip` and `node_id` be one more than [`Config::max_associations`] allows? (One that replaces an existing
     /// association does not count.)
     fn over_limit(&self, ip: IpAddr, node_id: &NodeId) -> bool {
@@ -1406,6 +1440,7 @@ impl Node {
                 established_at: now,
             },
             aliases,
+            alternatives: Vec::new(),
             next_hb: after(now, self.cfg.heartbeat.interval),
             missed: 0,
             release_deadline: None,
@@ -1537,6 +1572,7 @@ impl Node {
             });
             return;
         };
+        self.set_alternatives(from.ip(), &r.alternative_smf_ip_address);
         let retention = r.pfcp_session_retention_information.is_some();
         let mut resp = AssociationSetupResponse::new(
             self.cfg.node_id.clone(),
@@ -1597,6 +1633,9 @@ impl Node {
             a.info.features.cp = r.cp_function_features.clone();
         }
         let peer = a.info.peer;
+        if !r.alternative_smf_ip_address.is_empty() {
+            self.set_alternatives(peer.ip(), &r.alternative_smf_ip_address);
+        }
         // the UP function reports that all non-zero usage reports have been sent (URSS, EPFAR supported by both): the CP function
         // answers and then immediately releases the association (clause 6.2.7.3.2)
         let release_now = self.cfg.role == Role::ControlPlane
