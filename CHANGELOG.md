@@ -146,3 +146,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   information of an Association Update, the Redundant Transmission Forwarding Parameters of a FAR). `receive` and `encode_for` took such an empty group for one whose mandatory IEs are missing and refused it with Cause
   66/67; it is accepted now for these four IEs (it decodes to a group with nothing in it); an empty Update FAR and the like are still refused. **Added (`onwai-pfcp`):** `AssociationInfo::control` (`CpControl`) keeps the clock drift and GTP-U path QoS control information of the CP function, replaced by each update that carries it and
   emptied by a null-length IE (clauses 5.24.5, 5.26.4). **Changed:** new `AssociationInfo` field.
+- **N6 delay measurement control information (clause 5.33.8.2):** an instance with only its N6 Delay Measurement Control Information ID is how the SMF stops the measurements of that instance; `receive` and `encode_for`
+  refused it for its missing mandatory IEs, and now accept it. `AssociationInfo::control.n6_delay` keeps the instances per ID: replaced by an update that names the ID with more IEs, stopped by one with only the ID or by a null
+  length for all, the others untouched.

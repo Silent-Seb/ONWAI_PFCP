@@ -100,6 +100,17 @@ fn check_fields(
                 if ie.data.is_empty() && NULL_LENGTH_REMOVES.contains(&f.ie_type) {
                     continue;
                 }
+                // an N6 Delay Measurement Control Information with only its ID stops the measurements of that instance (clause 5.33.8.2)
+                if f.ie_type
+                    == <crate::N6DelayMeasurementControlInformation as crate::Member>::IE_TYPE
+                    && parse_ies(&ie.data).is_ok_and(|inner| {
+                        inner.len() == 1
+                            && inner[0].ie_type
+                                == <pfcp_ie::N6DelayMeasurementControlInformationId as pfcp_ie::Ie>::TYPE
+                    })
+                {
+                    continue;
+                }
                 if let Ok(inner) = parse_ies(&ie.data) {
                     check_fields(
                         name,

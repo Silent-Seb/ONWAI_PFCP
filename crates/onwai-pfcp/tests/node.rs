@@ -2518,3 +2518,74 @@ fn the_clock_drift_control_of_the_cp_function_is_replaced_by_updates_and_stopped
     settle(now, &mut cp, &mut up);
     assert!(domains(&up).is_empty());
 }
+
+#[test]
+fn n6_delay_measurement_instances_are_replaced_stopped_and_added_by_id() {
+    use onwai_pfcp::msg::wire::RawIe;
+    use onwai_pfcp::msg::{Ctx, Grouped, N6DelayMeasurementControlInformation as N6};
+    let now = Instant::now();
+    // an instance with all its mandatory parts, built from valid sample values of its leaf IEs
+    let instance = |id: u16, protocols: u8| {
+        let leaf = |t: u16| {
+            RawIe::new(t, onwai_pfcp::msg::ie::sample_value(t).expect("a sample")).unwrap()
+        };
+        let mut ies = vec![
+            RawIe::new(377, id.to_be_bytes().to_vec()).unwrap(),
+            leaf(<MeasurementEndpointAddress as Ie>::TYPE),
+            leaf(<NetworkInstance as Ie>::TYPE),
+            leaf(<MeasurementReportingType as Ie>::TYPE),
+        ];
+        for _ in 0..protocols {
+            ies.push(leaf(<N6DelayMeasurementProtocols as Ie>::TYPE));
+        }
+        let mut ctx = Ctx::default();
+        N6::decode_ies(&ies, &mut ctx).unwrap()
+    };
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    cp.node
+        .setup_association_with(now, up.addr, |r| {
+            r.n6_delay_measurement_control_information = vec![instance(1, 1), instance(2, 1)]
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    let ids = |up: &Peer| {
+        let mut v: Vec<(u16, usize)> = up
+            .node
+            .association(addr(1).ip())
+            .unwrap()
+            .control
+            .n6_delay
+            .iter()
+            .map(|c| {
+                (
+                    c.n6_delay_measurement_control_information_id.unwrap().0,
+                    c.measurement_protocols.len(),
+                )
+            })
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(ids(&up), vec![(1, 1), (2, 1)]);
+    let update = |cp: &mut Peer, up: &mut Peer, v: Vec<N6>| {
+        cp.node
+            .update_association(now, up.addr.ip(), |r| {
+                r.n6_delay_measurement_control_information = v
+            })
+            .unwrap();
+        settle(now, cp, up);
+    };
+    // an instance with an existing ID replaces it (all earlier information), a new ID starts one, the others stay
+    update(&mut cp, &mut up, vec![instance(1, 2), instance(3, 1)]);
+    assert_eq!(ids(&up), vec![(1, 2), (2, 1), (3, 1)]);
+    // an instance with only its ID stops that one
+    let mut only_id = N6::new();
+    only_id.n6_delay_measurement_control_information_id =
+        Some(N6DelayMeasurementControlInformationId(2));
+    update(&mut cp, &mut up, vec![only_id]);
+    assert_eq!(ids(&up), vec![(1, 2), (3, 1)]);
+    // a null length stops all of them
+    update(&mut cp, &mut up, vec![N6::new()]);
+    assert!(ids(&up).is_empty());
+}

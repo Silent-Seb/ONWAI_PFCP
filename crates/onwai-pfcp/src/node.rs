@@ -124,6 +124,8 @@ impl UpfCapabilities {
 pub struct CpControl {
     pub clock_drift: Vec<pfcp_msg::ClockDriftControlInformation>,
     pub gtp_u_path_qos: Vec<pfcp_msg::GtpUPathQosControlInformation>,
+    /// The N6 delay measurements the CP function asked for, one instance per N6 Delay Measurement Control Information ID (clause 5.33.8.2).
+    pub n6_delay: Vec<pfcp_msg::N6DelayMeasurementControlInformation>,
 }
 
 impl CpControl {
@@ -131,6 +133,7 @@ impl CpControl {
         &mut self,
         clock_drift: &[pfcp_msg::ClockDriftControlInformation],
         gtp_u_path_qos: &[pfcp_msg::GtpUPathQosControlInformation],
+        n6_delay: &[pfcp_msg::N6DelayMeasurementControlInformation],
     ) {
         // an IE with a null length decodes to a group with nothing in it: it stops the reporting or the monitoring
         if stop_of(clock_drift) {
@@ -142,6 +145,24 @@ impl CpControl {
             self.gtp_u_path_qos.clear();
         } else if !gtp_u_path_qos.is_empty() {
             self.gtp_u_path_qos = gtp_u_path_qos.to_vec();
+        }
+        // N6 delay measurements: a null length stops all of them, an instance with only its ID stops that one, an instance with more
+        // replaces the one with the same ID or starts a new one; the instances an update does not mention stay (clause 5.33.8.2)
+        if stop_of(n6_delay) {
+            self.n6_delay.clear();
+            return;
+        }
+        for new in n6_delay {
+            let id = new.n6_delay_measurement_control_information_id;
+            let only_id = pfcp_msg::N6DelayMeasurementControlInformation {
+                n6_delay_measurement_control_information_id: id,
+                ..Default::default()
+            } == *new;
+            self.n6_delay
+                .retain(|old| old.n6_delay_measurement_control_information_id != id);
+            if !only_id {
+                self.n6_delay.push(new.clone());
+            }
         }
     }
 }
@@ -1854,6 +1875,7 @@ impl Node {
             a.control.replace_with(
                 &r.clock_drift_control_information,
                 &r.gtp_u_path_qos_control_information,
+                &r.n6_delay_measurement_control_information,
             );
             a.capabilities = UpfCapabilities {
                 upf_instance_id: r.upf_instance_id,
@@ -2014,6 +2036,7 @@ impl Node {
         self.assocs[idx].info.control.replace_with(
             &r.clock_drift_control_information,
             &r.gtp_u_path_qos_control_information,
+            &r.n6_delay_measurement_control_information,
         );
         self.assocs[idx].info.capabilities.replace_with(
             &r.ue_ip_address_pool_information,
