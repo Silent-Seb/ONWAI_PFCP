@@ -128,3 +128,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Event queue of `onwai-pfcp-udp` bounded:** a peer that sets up its association again and again (nothing authenticates the datagram) filled the unbounded queue with `AssociationUp` events. From 4096 waiting events on, the events
   that only report something thrown away or state that the node holds (discarded datagrams, findings, duplicates, PFD, load and overload updates, send failures) are dropped, from 65 536 on every event; `Endpoint::dropped_events` counts
   them and `Endpoint::set_event_limits` changes the limits.
+- **Source address of responses (clause 4.3.3):** `Endpoint::bind_all` / `from_sockets` run one node on one socket per local address; a response, and every later message to the same peer, leaves from the socket the peer's
+  last datagram came in on, so its source address is the destination address of the request (a wildcard socket leaves the choice to the system). `Endpoint::local_addrs` lists the addresses.

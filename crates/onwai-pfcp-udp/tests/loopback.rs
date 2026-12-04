@@ -546,6 +546,60 @@ async fn an_association_that_is_set_up_again_and_again_cannot_fill_the_event_que
     );
 }
 
+/// An endpoint on one socket per local address answers from the address the request was sent to (clause 4.3.3).
+#[tokio::test]
+async fn a_response_leaves_from_the_address_its_request_was_sent_to() {
+    use onwai_pfcp::msg::ie::{NtpTimestamp, RecoveryTimeStamp};
+    use onwai_pfcp::msg::wire::SeqNo;
+    use onwai_pfcp::msg::{Body, HeartbeatRequest, Message};
+
+    // 127.0.0.0/8 are all local addresses of this host
+    let Ok(first) = UdpSocket::bind("127.0.0.2:0").await else {
+        eprintln!("no 127.0.0.2 on this host, skipped");
+        return;
+    };
+    let port = first.local_addr().unwrap().port();
+    let Ok(second) = UdpSocket::bind(format!("127.0.0.3:{port}")).await else {
+        eprintln!("no 127.0.0.3 on this host, skipped");
+        return;
+    };
+    let cfg = common::config(
+        onwai_pfcp::Role::UserPlane,
+        Interface::N4,
+        first.local_addr().unwrap(),
+        port,
+    );
+    let ep = Endpoint::from_sockets(vec![first, second], cfg).unwrap();
+    assert_eq!(ep.local_addrs().len(), 2);
+    let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    for (i, dest) in ["127.0.0.3", "127.0.0.2", "127.0.0.3"]
+        .into_iter()
+        .enumerate()
+    {
+        let m = Message::node(
+            SeqNo::new(i as u32 + 1).unwrap(),
+            Body::HeartbeatRequest(HeartbeatRequest::new(RecoveryTimeStamp(NtpTimestamp(
+                0xe000_0001,
+            )))),
+        );
+        client
+            .send_to(&m.encode().unwrap(), format!("{dest}:{port}"))
+            .await
+            .unwrap();
+        let mut buf = [0u8; 64];
+        let (n, from) = tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buf))
+            .await
+            .expect("a response")
+            .unwrap();
+        assert_eq!(buf[1], 2, "a Heartbeat Response, {n} octets");
+        assert_eq!(
+            from.ip().to_string(),
+            dest,
+            "the source address of the response"
+        );
+    }
+}
+
 /// Does a socket bound to `[::]` carry IPv4 on this host (dual stack)? Linux does unless `bindv6only` is set.
 fn dual_stack_available() -> bool {
     std::fs::read_to_string("/proc/sys/net/ipv6/bindv6only").is_ok_and(|s| s.trim() == "0")

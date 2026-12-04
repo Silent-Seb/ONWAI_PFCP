@@ -80,6 +80,15 @@ struct Driver {
     impairment: Impairment,
     /// The socket is an IPv6 one (see [`to_wire`]).
     v6: bool,
+    /// More sockets, each bound to one local address, for a host with several (see [`Endpoint::bind_all`]): `(socket, is IPv6)`. Their
+    /// datagrams arrive through `extra_rx`, read by one task per socket.
+    extras: Vec<(Arc<UdpSocket>, bool)>,
+    extra_rx:
+        mpsc::UnboundedReceiver<Result<(usize, SocketAddr, Vec<u8>), (usize, std::io::Error)>>,
+    extra_tasks: Vec<JoinHandle<()>>,
+    /// The socket (0: the first, `n`: `extras[n - 1]`) the last datagram of a peer came in on: the response, and what follows, leaves from
+    /// there, so its source address is the destination address of the request (clause 4.3.3).
+    routes: std::collections::HashMap<SocketAddr, usize>,
 }
 
 /// How many events wait for the application, and how many were dropped.
@@ -172,13 +181,7 @@ impl Driver {
             tokio::pin!(sleep);
             tokio::select! {
                 received = self.socket.recv_from(&mut buf) => match received {
-                    Ok((n, from)) => {
-                        let from = from_wire(from);
-                        let dropped = self.impairment.drop_incoming.as_ref().is_some_and(|f| f(from, &buf[..n]));
-                        if !dropped {
-                            self.node.handle_datagram(now(), from, &buf[..n]);
-                        }
-                    }
+                    Ok((n, from)) => self.datagram(0, from_wire(from), &buf[..n]),
                     // an ICMP error from an earlier send, no datagram
                     Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::ConnectionReset) => {}
                     Err(e) => {
@@ -186,12 +189,23 @@ impl Driver {
                         break;
                     }
                 },
+                extra = self.extra_rx.recv(), if !self.extras.is_empty() => match extra {
+                    Some(Ok((idx, from, data))) => self.datagram(idx, from_wire(from), &data),
+                    Some(Err((_, e))) => {
+                        failure = Some(e);
+                        break;
+                    }
+                    None => {}
+                },
                 command = self.commands.recv() => match command {
                     Some(c) => self.command(c),
                     None => break,
                 },
                 () = &mut sleep, if deadline.is_some() => self.node.handle_timeout(now()),
             }
+        }
+        for t in &self.extra_tasks {
+            t.abort();
         }
         // the futures still waiting learn that the endpoint is gone, and why if the socket failed
         for (_, w) in self.waiters.drain(..) {
@@ -213,6 +227,43 @@ impl Driver {
         }
         self.queue.queued.fetch_add(1, Ordering::Relaxed);
         let _ = self.events.send(e);
+    }
+
+    /// A datagram from `from` came in on socket `idx`.
+    fn datagram(&mut self, idx: usize, from: SocketAddr, data: &[u8]) {
+        if !self.extras.is_empty() {
+            if self.routes.len() >= 10_000 {
+                // anyone can send from any address: the table is not allowed to grow without bound (a peer that is forgotten is found
+                // again with its next datagram)
+                self.routes.clear();
+            }
+            self.routes.insert(from, idx);
+        }
+        let dropped = self
+            .impairment
+            .drop_incoming
+            .as_ref()
+            .is_some_and(|f| f(from, data));
+        if !dropped {
+            self.node.handle_datagram(now(), from, data);
+        }
+    }
+
+    /// The socket to send to `to` from: the one its last datagram came in on, else the first one of its address family.
+    fn socket_for(&self, to: SocketAddr) -> usize {
+        if let Some(&i) = self.routes.get(&to) {
+            return i;
+        }
+        let is_v6 = |i: usize| {
+            if i == 0 {
+                self.v6
+            } else {
+                self.extras[i - 1].1
+            }
+        };
+        (0..=self.extras.len())
+            .find(|&i| is_v6(i) == to.is_ipv6())
+            .unwrap_or(0)
     }
 
     fn command(&mut self, c: Command) {
@@ -263,7 +314,13 @@ impl Driver {
                         .is_some_and(|f| f(to, &data));
                     if !dropped {
                         // a datagram that cannot be sent is a lost datagram: the retransmissions are the remedy
-                        let _ = self.socket.send_to(&data, to_wire(self.v6, to)).await;
+                        let i = self.socket_for(to);
+                        let _ = if i == 0 {
+                            self.socket.send_to(&data, to_wire(self.v6, to)).await
+                        } else {
+                            let (s, v6) = &self.extras[i - 1];
+                            s.send_to(&data, to_wire(*v6, to)).await
+                        };
                     }
                 }
                 Output::Event(e) => self.route(e),
@@ -346,6 +403,7 @@ pub struct Endpoint {
     events: mpsc::UnboundedReceiver<Event>,
     queue: Arc<Queue>,
     local: SocketAddr,
+    locals: Vec<SocketAddr>,
     task: JoinHandle<()>,
 }
 
@@ -360,13 +418,87 @@ impl Endpoint {
         Endpoint::with_impairment(socket, cfg, Impairment::default())
     }
 
+    /// Bind one socket for each of `addrs` (all on the same port, 8805 for a real node) and run one node on all of them. A host with
+    /// several addresses needs this when it must answer **from the address the request was sent to** (clause 4.3.3): a socket bound to
+    /// the wildcard address lets the system choose the source address, which is another one on some hosts. A response, and every later
+    /// message to the same peer, leaves from the socket its last datagram came in on; a peer that has not sent anything yet is sent to
+    /// from the first socket of its address family. The first address is the one [`Endpoint::local_addr`] returns.
+    pub async fn bind_all(addrs: &[SocketAddr], cfg: Config) -> std::io::Result<Endpoint> {
+        if addrs.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "no address to bind",
+            ));
+        }
+        let mut sockets = Vec::with_capacity(addrs.len());
+        for a in addrs {
+            sockets.push(UdpSocket::bind(a).await?);
+        }
+        Endpoint::from_sockets(sockets, cfg)
+    }
+
+    /// [`Endpoint::bind_all`] on sockets that are bound already.
+    pub fn from_sockets(sockets: Vec<UdpSocket>, cfg: Config) -> std::io::Result<Endpoint> {
+        Endpoint::with_sockets(sockets, cfg, Impairment::default())
+    }
+
     /// [`Endpoint::from_socket`] with datagrams being dropped (tests).
     pub fn with_impairment(
         socket: UdpSocket,
         cfg: Config,
         impairment: Impairment,
     ) -> std::io::Result<Endpoint> {
+        Endpoint::with_sockets(vec![socket], cfg, impairment)
+    }
+
+    /// [`Endpoint::from_sockets`] with datagrams being dropped (tests).
+    pub fn with_sockets(
+        sockets: Vec<UdpSocket>,
+        cfg: Config,
+        impairment: Impairment,
+    ) -> std::io::Result<Endpoint> {
+        let mut sockets = sockets.into_iter();
+        let Some(socket) = sockets.next() else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "no socket",
+            ));
+        };
         let local = socket.local_addr()?;
+        let mut locals = vec![local];
+        let (extra_tx, extra_rx) = mpsc::unbounded_channel();
+        let mut extras = Vec::new();
+        let mut extra_tasks = Vec::new();
+        for s in sockets {
+            locals.push(s.local_addr()?);
+            let idx = extras.len() + 1;
+            let v6 = s.local_addr()?.is_ipv6();
+            let s = Arc::new(s);
+            extras.push((s.clone(), v6));
+            let tx = extra_tx.clone();
+            extra_tasks.push(tokio::spawn(async move {
+                let mut buf = vec![0u8; 65_536];
+                loop {
+                    match s.recv_from(&mut buf).await {
+                        Ok((n, from)) => {
+                            if tx.send(Ok((idx, from, buf[..n].to_vec()))).is_err() {
+                                return;
+                            }
+                        }
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                std::io::ErrorKind::ConnectionRefused
+                                    | std::io::ErrorKind::ConnectionReset
+                            ) => {}
+                        Err(e) => {
+                            let _ = tx.send(Err((idx, e)));
+                            return;
+                        }
+                    }
+                }
+            }));
+        }
         let (commands, command_rx) = mpsc::channel(256);
         let (event_tx, events) = mpsc::unbounded_channel();
         let queue = Arc::new(Queue::default());
@@ -379,6 +511,10 @@ impl Endpoint {
             waiters: Vec::new(),
             impairment,
             v6: local.is_ipv6(),
+            extras,
+            extra_rx,
+            extra_tasks,
+            routes: std::collections::HashMap::new(),
         };
         let task = tokio::spawn(driver.run());
         Ok(Endpoint {
@@ -386,13 +522,19 @@ impl Endpoint {
             events,
             queue,
             local,
+            locals,
             task,
         })
     }
 
-    /// The address the socket is bound to.
+    /// The address the socket is bound to (the first one, for an endpoint on several sockets).
     pub fn local_addr(&self) -> SocketAddr {
         self.local
+    }
+
+    /// The addresses of all the sockets, the first one first ([`Endpoint::bind_all`]).
+    pub fn local_addrs(&self) -> &[SocketAddr] {
+        &self.locals
     }
 
     /// The next event that no future consumed; `None` after shutdown.
