@@ -2152,3 +2152,54 @@ fn a_session_set_modification_needs_the_resps_feature_of_the_up_function() {
             .is_ok()
     );
 }
+
+#[test]
+fn a_link_local_ipv6_peer_keeps_its_scope_id() {
+    use std::net::{Ipv6Addr, SocketAddrV6};
+    let now = Instant::now();
+    let scoped = |last: u16, port: u16| {
+        SocketAddr::V6(SocketAddrV6::new(
+            Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, last),
+            port,
+            0,
+            7,
+        ))
+    };
+    let (cp_addr, up_addr) = (scoped(1, 40_001), scoped(2, 8805));
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    cp.node.setup_association(now, up_addr).unwrap();
+    let request = cp
+        .node
+        .drain_output()
+        .into_iter()
+        .find_map(|o| match o {
+            Output::Send { data, .. } => Some(data),
+            _ => None,
+        })
+        .unwrap();
+    up.node.handle_datagram(now, cp_addr, &request);
+    let response = up
+        .node
+        .drain_output()
+        .into_iter()
+        .find_map(|o| match o {
+            Output::Send { to, data } => {
+                // the response goes to the address the request came from, scope id and port included
+                assert_eq!(to, cp_addr);
+                Some(data)
+            }
+            _ => None,
+        })
+        .unwrap();
+    cp.node.handle_datagram(now, up_addr, &response);
+    // both sides send their requests to the peer's address with the scope id (the peer's PFCP port for the UP function's view)
+    let SocketAddr::V6(on_cp) = cp.node.association(up_addr.ip()).unwrap().peer else {
+        panic!()
+    };
+    let SocketAddr::V6(on_up) = up.node.association(cp_addr.ip()).unwrap().peer else {
+        panic!()
+    };
+    assert_eq!((on_cp.scope_id(), on_cp.port()), (7, 8805));
+    assert_eq!((on_up.scope_id(), on_up.port()), (7, 8805));
+}

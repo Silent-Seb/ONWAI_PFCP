@@ -433,6 +433,12 @@ impl core::fmt::Debug for Node {
     }
 }
 
+/// `addr` with another port, everything else (the scope id of a link-local IPv6 address) kept.
+fn with_port(mut addr: SocketAddr, port: u16) -> SocketAddr {
+    addr.set_port(port);
+    addr
+}
+
 /// The message type of the response to a request of this kind (clause 7.3, the type after the request's).
 fn response_type(kind: RequestKind) -> u8 {
     match kind {
@@ -1495,12 +1501,12 @@ impl Node {
     fn establish(
         &mut self,
         now: Instant,
-        ip: IpAddr,
-        port: u16,
+        addr: SocketAddr,
         node_id: NodeId,
         features: PeerFeatures,
         we_initiated: bool,
     ) -> Option<bool> {
+        let ip = addr.ip();
         if self.over_limit(ip, &node_id) {
             return None;
         }
@@ -1517,7 +1523,7 @@ impl Node {
         }
         self.assocs.push(Assoc {
             info: AssociationInfo {
-                peer: SocketAddr::new(ip, port),
+                peer: addr,
                 node_id,
                 features,
                 remote_recovery_time_stamp: None,
@@ -1651,15 +1657,14 @@ impl Node {
         };
         let Some(replaced) = self.establish(
             now,
-            from.ip(),
-            self.cfg.pfcp_port,
+            with_port(from, self.cfg.pfcp_port),
             r.node_id.clone(),
             features.clone(),
             false,
         ) else {
             self.reply_with(from, &header, Cause::NO_RESOURCES_AVAILABLE, None);
             self.event(Event::AssociationRefused {
-                peer: SocketAddr::new(from.ip(), self.cfg.pfcp_port),
+                peer: with_port(from, self.cfg.pfcp_port),
                 node_id: r.node_id.clone(),
             });
             return;
@@ -1698,7 +1703,7 @@ impl Node {
         let m = Message::node(header.seq, Body::AssociationSetupResponse(resp));
         self.send(from, &m);
         self.event(Event::AssociationUp {
-            peer: SocketAddr::new(from.ip(), self.cfg.pfcp_port),
+            peer: with_port(from, self.cfg.pfcp_port),
             node_id: r.node_id.clone(),
             features,
             we_initiated: false,
@@ -1928,14 +1933,9 @@ impl Node {
                 };
                 // clause 6.2.6.2.2 for the UP side applies to the peer: it overwrote an association of the same Node ID; for us there is
                 // nothing to retain, a new association starts
-                let Some(replaced) = self.establish(
-                    now,
-                    p.to.ip(),
-                    p.to.port(),
-                    r.node_id.clone(),
-                    features.clone(),
-                    true,
-                ) else {
+                let Some(replaced) =
+                    self.establish(now, p.to, r.node_id.clone(), features.clone(), true)
+                else {
                     // several setups were under way and the limit was reached by the others
                     self.event(Event::AssociationSetupFailed {
                         peer: p.to,

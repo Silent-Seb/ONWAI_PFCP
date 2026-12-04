@@ -118,3 +118,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **`onwai-pfcp-udp`:** the endpoint lacked what the node has: `setup_association_with` (add to the setup request: SMF set, UE IP address pools, ...), `modify_session_set` (Session Set Modification) and
   `send_session_requests` (bundled session requests, one outcome per request). **Fixed (`onwai-pfcp`):** `Node::modify_session_set` refuses a UP function that did not announce RESPS, which clause 7.4.7.1 requires
   (`NodeError::FeatureNotSupported`, new variant).
+- **Fixed, link-local IPv6 peers:** the address of a peer was rebuilt from its IP address and port, which dropped the scope id of an `fe80::` address (the interface); requests to such a peer then failed to be sent
+  unseen. The node and `onwai-pfcp-udp` keep the whole socket address now (only the port is replaced where the peer's PFCP port is meant).

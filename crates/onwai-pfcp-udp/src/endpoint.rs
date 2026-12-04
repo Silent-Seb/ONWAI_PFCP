@@ -109,7 +109,15 @@ fn now() -> Instant {
 /// with IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`). The node keys its peers by address, so they are turned back into plain IPv4
 /// addresses here, where they come in, and mapped again where an IPv4 peer is sent to.
 fn from_wire(addr: SocketAddr) -> SocketAddr {
-    SocketAddr::new(addr.ip().to_canonical(), addr.port())
+    // an IPv4-mapped address is the IPv4 address; any other IPv6 address is kept whole, with its scope id (a link-local peer cannot be
+    // reached without it)
+    match addr {
+        SocketAddr::V6(v6) => match v6.ip().to_ipv4_mapped() {
+            Some(v4) => SocketAddr::new(v4.into(), v6.port()),
+            None => addr,
+        },
+        v4 => v4,
+    }
 }
 
 /// The address to give to `send_to` on `socket` for the peer `to`: an IPv4 peer is addressed as an IPv4-mapped address on an IPv6 socket.
