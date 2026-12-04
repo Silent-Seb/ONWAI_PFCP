@@ -305,8 +305,8 @@ impl Ie for DestinationInterface {
 }
 
 /// Network Instance (clause 8.2.4): an OctetString that identifies a network instance (PDN instance) in the UP function, "encoded as
-/// a Domain Name or an Access Point Name as per clause 9.1 of TS 23.003" (**verify**: TS 23.003 is local now, but the choice between
-/// the forms is left to the operators; this type does not interpret the bytes).
+/// a Domain Name or an Access Point Name as per clause 9.1 of TS 23.003" (both are a sequence of DNS labels, which `from_dotted` writes; the
+/// choice between the forms is the operator's, and a value that is not in label form is kept as it is: `to_dotted` then returns `None`).
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct NetworkInstance(pub Vec<u8>);
 
