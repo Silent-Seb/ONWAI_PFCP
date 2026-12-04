@@ -450,7 +450,7 @@ async fn a_lossy_network_does_not_lose_or_duplicate_sessions() {
     // a deterministic third of the datagrams: the 1st, 4th, 7th, ... that each side sends or receives (the association setup too)
     let counter = |n: usize| {
         let c = Arc::new(AtomicUsize::new(n));
-        move |_: std::net::SocketAddr, _: &[u8]| c.fetch_add(1, Ordering::SeqCst) % 3 == 0
+        move |_: std::net::SocketAddr, _: &[u8]| c.fetch_add(1, Ordering::SeqCst).is_multiple_of(3)
     };
     let lossy = |a: usize, b: usize| Impairment {
         drop_outgoing: Some(Arc::new(counter(a))),
