@@ -86,8 +86,7 @@ struct Driver {
     /// More sockets, each bound to one local address, for a host with several (see [`Endpoint::bind_all`]): `(socket, is IPv6)`. Their
     /// datagrams arrive through `extra_rx`, read by one task per socket.
     extras: Vec<(Arc<UdpSocket>, bool)>,
-    extra_rx:
-        mpsc::UnboundedReceiver<Result<(usize, SocketAddr, Vec<u8>), (usize, std::io::Error)>>,
+    extra_rx: mpsc::UnboundedReceiver<ExtraDatagram>,
     extra_tasks: Vec<JoinHandle<()>>,
     /// The socket (0: the first, `n`: `extras[n - 1]`) the last datagram of a peer came in on: the response, and what follows, leaves from
     /// there, so its source address is the destination address of the request (clause 4.3.3).
