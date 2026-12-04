@@ -2257,3 +2257,98 @@ fn a_malformed_mandatory_leaf_inside_a_mandatory_group_rejects_the_request_too()
         Some(onwai_pfcp::msg::Received::BadRequest(_))
     ));
 }
+
+#[test]
+fn ue_ip_address_usage_reports_are_collated_by_sequence_number_and_expire() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| {
+        c.cp_features = CpFunctionFeatures::new().with(CpFunctionFeatures::UIAUR)
+    });
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    setup_from(now, &mut cp, &mut up);
+    cp.take();
+    let report = |seq: u32, metric: u8, validity: u16, pool: Option<&[u8]>| {
+        let mut u = onwai_pfcp::msg::UeIpAddressUsageInformation::new();
+        u.ue_ip_address_usage_sequence_number = Some(SequenceNumber(seq));
+        u.ue_ip_address_usage_metric = Some(Metric(metric));
+        u.validity_timer = Some(ValidityTimer(validity));
+        u.number_of_ue_ip_addresses = Some(NumberOfUeIpAddresses {
+            ipv4: Some(1000),
+            ipv6: None,
+        });
+        u.network_instance = Some(NetworkInstance::from_dotted("internet").unwrap());
+        u.ue_ip_address_pool_id = pool.map(|p| UeIpAddressPoolIdentity(p.to_vec()));
+        u
+    };
+    let send =
+        |up: &mut Peer, cp: &mut Peer, r: Vec<onwai_pfcp::msg::UeIpAddressUsageInformation>| {
+            up.node
+                .update_association(now, cp.addr.ip(), |req| {
+                    req.ue_ip_address_usage_information = r
+                })
+                .unwrap();
+            settle(now, cp, up);
+        };
+    send(
+        &mut up,
+        &mut cp,
+        vec![report(5, 80, 60, None), report(1, 10, 60, Some(b"poolA"))],
+    );
+    let events = cp.take();
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::UeIpUsageUpdated { .. }))
+            .count(),
+        2
+    );
+    assert_eq!(cp.node.ue_ip_usage(up.addr.ip()).len(), 2);
+    // an older report for the same network instance is ignored, a newer one replaces it
+    send(&mut up, &mut cp, vec![report(4, 99, 60, None)]);
+    assert!(
+        !cp.take()
+            .iter()
+            .any(|e| matches!(e, Event::UeIpUsageUpdated { .. }))
+    );
+    send(&mut up, &mut cp, vec![report(6, 90, 60, None)]);
+    let updated = find(&cp.take(), |e| match e {
+        Event::UeIpUsageUpdated { usage, .. } => Some(usage.clone()),
+        _ => None,
+    })
+    .expect("a newer report is taken");
+    assert_eq!((updated.sequence, updated.metric), (6, 90));
+    assert_eq!(cp.node.ue_ip_usage(up.addr.ip()).len(), 2);
+    // after the validity timer the reports are gone
+    cp.node.handle_timeout(now + Duration::from_secs(61));
+    let expired = cp
+        .node
+        .drain_output()
+        .into_iter()
+        .filter(|o| matches!(o, Output::Event(Event::UeIpUsageExpired { .. })))
+        .count();
+    assert_eq!(expired, 2);
+    assert!(cp.node.ue_ip_usage(up.addr.ip()).is_empty());
+}
+
+#[test]
+fn ue_ip_address_usage_is_ignored_without_the_feature() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    let mut u = onwai_pfcp::msg::UeIpAddressUsageInformation::new();
+    u.ue_ip_address_usage_sequence_number = Some(SequenceNumber(1));
+    u.ue_ip_address_usage_metric = Some(Metric(50));
+    u.validity_timer = Some(ValidityTimer(60));
+    u.number_of_ue_ip_addresses = Some(NumberOfUeIpAddresses {
+        ipv4: Some(10),
+        ipv6: None,
+    });
+    u.network_instance = Some(NetworkInstance::from_dotted("internet").unwrap());
+    up.node
+        .update_association(now, cp.addr.ip(), |r| {
+            r.ue_ip_address_usage_information = vec![u]
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    assert!(cp.node.ue_ip_usage(up.addr.ip()).is_empty());
+}

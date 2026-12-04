@@ -135,6 +135,8 @@ fn is_droppable(e: &Event) -> bool {
             | Event::LoadUpdated { .. }
             | Event::OverloadUpdated { .. }
             | Event::OverloadEnded { .. }
+            | Event::UeIpUsageUpdated { .. }
+            | Event::UeIpUsageExpired { .. }
             | Event::SendFailed { .. }
     )
 }

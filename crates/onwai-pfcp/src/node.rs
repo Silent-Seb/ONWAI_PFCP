@@ -52,6 +52,24 @@ pub struct PeerFeatures {
     pub cp: Option<CpFunctionFeatures>,
 }
 
+/// What a UP function reported about the use of the UE IP addresses of a network instance and/or pool (UE IP Address Usage Information,
+/// clause 5.21.3.2): the latest report, valid until its timer runs out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UeIpUsage {
+    pub network_instance: Option<pfcp_msg::ie::NetworkInstance>,
+    pub pool: Option<pfcp_msg::ie::UeIpAddressPoolIdentity>,
+    pub s_nssai: Option<pfcp_msg::ie::SnssaiIe>,
+    /// The UE IP Address Usage Sequence Number: a report with a smaller or equal one is ignored.
+    pub sequence: u32,
+    /// Percent of the configured addresses that are in use (the UE IP Address Usage Metric).
+    pub metric: u8,
+    /// The total number of UE IPv4 and IPv6 addresses configured.
+    pub ipv4_addresses: Option<u32>,
+    pub ipv6_addresses: Option<u32>,
+    /// When the report stops being valid ([`Event::UeIpUsageExpired`]).
+    pub valid_until: Instant,
+}
+
 /// What the node knows about an established association.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -140,6 +158,10 @@ pub enum Event {
         peer: SocketAddr,
         reason: SetupFailure,
     },
+    /// A UP function reported (or updated) the use of its UE IP addresses (clause 5.21.3.2); [`Node::ue_ip_usage`] has all the reports in force.
+    UeIpUsageUpdated { peer: SocketAddr, usage: UeIpUsage },
+    /// The validity timer of a UE IP address usage report ran out: the report is forgotten.
+    UeIpUsageExpired { peer: SocketAddr, usage: UeIpUsage },
     /// The peer updated the association (new features, release request, ...). The stored features are already updated.
     AssociationUpdated {
         peer: SocketAddr,
@@ -360,6 +382,8 @@ struct Assoc {
     /// The peer said it will shut down gracefully (an Association Update Request with the SARR flag): a CP function sends it no new
     /// PFCP session (clause 5.8.2).
     peer_shutting_down: bool,
+    /// CP function: the UE IP address usage reports of the peer that are in force.
+    ue_ip_usage: Vec<UeIpUsage>,
     /// CP function: what the UP function said about its load, and the throttle towards it.
     load: PeerLoad,
     /// UP function: the sequence numbers of the Load and Overload Control Information the peer was given last.
@@ -547,6 +571,9 @@ impl Node {
             }
             if let Some(d) = a.load.valid_until() {
                 min(d);
+            }
+            for u in &a.ue_ip_usage {
+                min(u.valid_until);
             }
         }
         for p in &self.pending {
@@ -1592,6 +1619,7 @@ impl Node {
             missed: 0,
             release_deadline: None,
             peer_shutting_down: false,
+            ue_ip_usage: Vec::new(),
             load: PeerLoad::default(),
             sent_lci: None,
             sent_oci: None,
@@ -1766,6 +1794,61 @@ impl Node {
         });
     }
 
+    /// The UE IP address usage reports that the UP function `peer` sent and that are still valid (CP function, clause 5.21.3.2).
+    pub fn ue_ip_usage(&self, peer: IpAddr) -> &[UeIpUsage] {
+        self.assoc_idx(peer)
+            .map_or(&[], |i| self.assocs[i].ue_ip_usage.as_slice())
+    }
+
+    /// Take the UE IP Address Usage Information of an Association Update Request or Response (CP function with the UIAUR feature): the
+    /// latest report per network instance, pool and S-NSSAI is kept while its validity timer runs; one with a smaller or equal sequence
+    /// number than the stored one is ignored (clause 5.21.3.2).
+    fn take_ue_ip_usage(
+        &mut self,
+        now: Instant,
+        idx: usize,
+        infos: &[pfcp_msg::UeIpAddressUsageInformation],
+    ) {
+        if self.cfg.role != Role::ControlPlane
+            || !self.cfg.cp_features.contains(CpFunctionFeatures::UIAUR)
+        {
+            return;
+        }
+        let peer = self.assocs[idx].info.peer;
+        for i in infos {
+            let (Some(seq), Some(metric), Some(validity), Some(counts)) = (
+                i.ue_ip_address_usage_sequence_number,
+                i.ue_ip_address_usage_metric,
+                i.validity_timer,
+                i.number_of_ue_ip_addresses,
+            ) else {
+                continue;
+            };
+            let usage = UeIpUsage {
+                network_instance: i.network_instance.clone(),
+                pool: i.ue_ip_address_pool_id.clone(),
+                s_nssai: i.s_nssai,
+                sequence: seq.0,
+                metric: metric.percent(),
+                ipv4_addresses: counts.ipv4,
+                ipv6_addresses: counts.ipv6,
+                valid_until: after(now, Duration::from_secs(u64::from(validity.0))),
+            };
+            let stored = &mut self.assocs[idx].ue_ip_usage;
+            let same = |u: &UeIpUsage| {
+                u.network_instance == usage.network_instance
+                    && u.pool == usage.pool
+                    && u.s_nssai == usage.s_nssai
+            };
+            match stored.iter().position(same) {
+                Some(p) if !crate::load::newer(usage.sequence, stored[p].sequence) => continue,
+                Some(p) => stored[p] = usage.clone(),
+                None => stored.push(usage.clone()),
+            }
+            self.event(Event::UeIpUsageUpdated { peer, usage });
+        }
+    }
+
     fn on_update_request(
         &mut self,
         now: Instant,
@@ -1820,6 +1903,7 @@ impl Node {
             )),
         );
         self.send(from, &m);
+        self.take_ue_ip_usage(now, idx, &r.ue_ip_address_usage_information);
         self.event(Event::AssociationUpdated {
             peer,
             request: Box::new(r.clone()),
@@ -2025,6 +2109,16 @@ impl Node {
                     message: Box::new(d.message),
                 });
             }
+            (Body::AssociationUpdateResponse(r), RequestKind::AssociationUpdate) => {
+                if accepted && let Some(i) = self.assoc_idx(p.ip) {
+                    self.take_ue_ip_usage(now, i, &r.ue_ip_address_usage_information);
+                }
+                self.event(Event::Response {
+                    peer: p.to,
+                    kind: p.kind,
+                    message: Box::new(d.message),
+                });
+            }
             _ => self.event(Event::Response {
                 peer: p.to,
                 kind: p.kind,
@@ -2066,6 +2160,18 @@ impl Node {
             {
                 self.remove_assoc(i, why);
                 continue;
+            }
+            let expired: Vec<UeIpUsage> = {
+                let a = &mut self.assocs[i];
+                let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut a.ue_ip_usage)
+                    .into_iter()
+                    .partition(|u| now >= u.valid_until);
+                a.ue_ip_usage = kept;
+                gone
+            };
+            for usage in expired {
+                let peer = self.assocs[i].info.peer;
+                self.event(Event::UeIpUsageExpired { peer, usage });
             }
             if self.assocs[i].load.expire(now) {
                 let peer = self.assocs[i].info.peer;

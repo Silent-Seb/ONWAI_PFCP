@@ -133,3 +133,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **API stability:** the enums that grew again and again are `#[non_exhaustive]` now (`Event`, `DownReason`, `SetupFailure`, `Failure`, `NodeError`, `Dropped`, `RequestKind`, `Inclusion` in `onwai-pfcp`; `Error` in `onwai-pfcp-udp`;
   `Interface`, `Received`, `Discard`, `Note`, `SendError`, `MsgErrorKind`, `FindingKind` in `pfcp-msg`; `WireError`; `IeError`) and so are the structs `Config` and `AssociationInfo`: a later variant or field no longer breaks the code
   that uses them, but a `match` on them needs a `_` arm and a `Config` is made with `Config::new` and field assignments (as before). **Changed:** new `onwai_pfcp_udp::Error::Failed(String)` for a failure that the endpoint does not know.
+- **UE IP address usage reporting (clause 5.21.3.2):** a CP function with the UIAUR feature keeps the UE IP Address Usage Information that a UP function sends in an Association Update Request or Response: the latest report per
+  network instance, pool and S-NSSAI, one with a smaller or equal sequence number than the stored one is ignored, and a report is forgotten when its validity timer runs out (`Event::UeIpUsageUpdated` / `UeIpUsageExpired`,
+  `Node::ue_ip_usage`, `onwai_pfcp::UeIpUsage`). Before, the application got the raw request and had to do the collation itself.

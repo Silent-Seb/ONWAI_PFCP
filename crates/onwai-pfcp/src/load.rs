@@ -175,7 +175,7 @@ fn timer_duration(t: TimerValue) -> Duration {
 }
 
 /// `new` is more recent than `old` as a 32-bit serial number (it wraps around, clauses 6.2.3.3.2.1 and 6.2.4.3.2.1).
-fn newer(new: u32, old: u32) -> bool {
+pub(crate) fn newer(new: u32, old: u32) -> bool {
     new != old && new.wrapping_sub(old) < 0x8000_0000
 }
 
