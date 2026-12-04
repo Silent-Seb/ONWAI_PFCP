@@ -226,6 +226,42 @@ async fn the_association_limit_is_reported_to_both_sides() {
     ));
 }
 
+/// A caller that gives up on `setup_association` (a timeout around the future) still gets the outcome as an event when it arrives later.
+#[tokio::test]
+async fn the_outcome_of_a_dropped_future_reaches_the_event_stream() {
+    let (cp_s, cp_c, up_s, up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    let up_addr = up_s.local_addr().unwrap();
+    // the UP function's answers are lost until `open` is set; the CP function's retransmission then gets the cached response
+    let open = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let impairment = Impairment {
+        drop_outgoing: Some(Arc::new({
+            let open = open.clone();
+            move |_, _| !open.load(Ordering::SeqCst)
+        })),
+        drop_incoming: None,
+    };
+    let mut cp = Endpoint::from_socket(cp_s, cp_c).unwrap();
+    let _up = Endpoint::with_impairment(up_s, up_c, impairment).unwrap();
+    let gave_up =
+        tokio::time::timeout(Duration::from_millis(15), cp.setup_association(up_addr)).await;
+    assert!(gave_up.is_err(), "no answer yet");
+    open.store(true, Ordering::SeqCst);
+    let event = tokio::time::timeout(Duration::from_secs(2), cp.next_event())
+        .await
+        .expect("an event")
+        .expect("the endpoint runs");
+    assert!(
+        matches!(
+            event,
+            Event::AssociationUp {
+                we_initiated: true,
+                ..
+            }
+        ),
+        "{event:?}"
+    );
+}
+
 /// Does a socket bound to `[::]` carry IPv4 on this host (dual stack)? Linux does unless `bindv6only` is set.
 fn dual_stack_available() -> bool {
     std::fs::read_to_string("/proc/sys/net/ipv6/bindv6only").is_ok_and(|s| s.trim() == "0")

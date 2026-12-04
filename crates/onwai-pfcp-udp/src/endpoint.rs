@@ -134,7 +134,11 @@ impl Driver {
         match c {
             Command::Exec(f) => f(&mut self.node, now()),
             Command::Request { start, reply } => match start(&mut self.node, now()) {
-                Ok(key) => self.waiters.push((key, reply)),
+                Ok(key) => {
+                    // futures that were dropped no longer wait
+                    self.waiters.retain(|(_, w)| !w.is_closed());
+                    self.waiters.push((key, reply));
+                }
                 Err(e) => {
                     let _ = reply.send(Err(Error::Node(e)));
                 }
@@ -207,7 +211,12 @@ impl Driver {
         match self.waiters.iter().position(|(k, _)| *k == key) {
             Some(i) => {
                 let (_, w) = self.waiters.swap_remove(i);
-                let _ = w.send(result.map(|()| e));
+                if w.is_closed() {
+                    // the future was dropped (a timeout around it, say): the outcome is the application's event
+                    let _ = self.events.send(e);
+                } else {
+                    let _ = w.send(result.map(|()| e));
+                }
             }
             // nobody waits (the future was dropped, or a peer's association setup): the application gets the event
             None => {

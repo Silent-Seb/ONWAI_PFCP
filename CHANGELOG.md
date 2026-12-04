@@ -72,3 +72,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Association Update with URSS (clause 6.2.7.3):** a CP function that gets an Association Update Request with the URSS flag, with EPFAR supported by both sides, now answers and then
   releases the association at once (it used to leave that to the application); a UP function can release by itself when `Config::urss_release_timer` (default `None`) runs out after
   it sent URSS. **Changed:** new `DownReason::UrssTimerExpired`, new `Config::urss_release_timer`.
+- **Fixed (`onwai-pfcp-udp`), dropped futures:** when the future of a request (`setup_association`, `update_association`, `send_session_request`, ...) was dropped before the answer came,
+  the answer was thrown away although the node had processed it (an association that came up was never reported). It now reaches `Endpoint::next_event`, and waiters of dropped futures are forgotten.
