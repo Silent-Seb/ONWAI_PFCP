@@ -1353,3 +1353,88 @@ fn durations_that_do_not_fit_an_instant_mean_never_and_do_not_panic() {
     up.node.handle_timeout(now + Duration::from_secs(3600));
     assert!(cp.node.poll_timeout().is_some() || cp.node.associations().count() == 1);
 }
+
+/// A Session Establishment Request from the CP function at address 1, carrying that Recovery Time Stamp.
+fn establishment_with_rts(seq: u32, rts: u32) -> Vec<u8> {
+    use onwai_pfcp::profile::{fivegs, rules};
+    let mut req = fivegs::pdu_session_establishment(&fivegs::PduSession {
+        smf_node_id: node_id(1),
+        smf_f_seid: Fseid {
+            seid: onwai_pfcp::msg::wire::Seid(0x1001),
+            ipv4: Some("127.0.0.1".parse().unwrap()),
+            ipv6: None,
+        },
+        dnn: "internet",
+        pdn_type: PdnType::IPV4,
+        ue_ip: rules::ue_ipv4_choose(),
+        s_nssai: None,
+        qfi: 9,
+        n3_local: rules::choose_teid(true, false),
+        gnb: None,
+        session_ambr_kbps: None,
+        volume_threshold: None,
+    })
+    .unwrap();
+    req.recovery_time_stamp = Some(RecoveryTimeStamp(NtpTimestamp(0xe000_0000 + rts)));
+    Message::session(
+        onwai_pfcp::msg::wire::Seid(0),
+        SeqNo::new(seq).unwrap(),
+        Body::SessionEstablishmentRequest(req),
+    )
+    .encode()
+    .unwrap()
+}
+
+#[test]
+fn the_recovery_time_stamp_of_a_session_establishment_request_is_compared_like_the_heartbeats() {
+    let now = Instant::now();
+    let (cp, mut up) = pair(now);
+    up.take();
+    up.node.handle_datagram(now, cp.addr, &heartbeat_from(1, 5));
+    up.node.drain_output();
+    let run = |up: &mut Peer, seq, rts| {
+        up.node
+            .handle_datagram(now, cp.addr, &establishment_with_rts(seq, rts));
+        up.node.drain_output()
+    };
+    // the same stamp: the request is delivered
+    let out = run(&mut up, 10, 5);
+    assert!(
+        out.iter()
+            .any(|o| matches!(o, Output::Event(Event::Session { .. }))),
+        "{out:?}"
+    );
+    // an older one overtook a newer message: dropped, not answered
+    let out = run(&mut up, 11, 4);
+    assert!(
+        out.iter().all(|o| !matches!(o, Output::Send { .. })),
+        "{out:?}"
+    );
+    assert!(out.iter().any(|o| matches!(
+        o,
+        Output::Event(Event::Discarded {
+            why: Dropped::StaleRecoveryTimeStamp,
+            ..
+        })
+    )));
+    assert_eq!(up.node.associations().count(), 1);
+    // a newer one: the CP function restarted without setting the association up again; it is gone and the request gets Cause 72
+    let out = run(&mut up, 12, 6);
+    assert!(
+        out.iter().any(|o| matches!(
+            o,
+            Output::Event(Event::PeerRestarted {
+                previous: NtpTimestamp(0xe000_0005),
+                current: NtpTimestamp(0xe000_0006),
+                ..
+            })
+        )),
+        "{out:?}"
+    );
+    assert_eq!(up.node.associations().count(), 0);
+    assert!(
+        out.iter()
+            .any(|o| matches!(o, Output::Send { data, .. } if data[1] == 51)),
+        "{out:?}"
+    );
+}

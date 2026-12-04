@@ -85,3 +85,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   period panicked ("overflow when adding duration to instant"); such a time is now far in the future (the usual way to say "never").
 - **`onwai-pfcp-udp`, event queue:** garbage datagrams could fill the memory through `Event::Discarded` when the application did not read its events. Past 4096 waiting events, the events that only report
   discarded datagrams, findings and duplicate requests are dropped and counted (`Endpoint::dropped_events`); all others are still queued.
+- **Restart detection from Session Establishment Requests (TS 23.007 clause 19A):** the optional Recovery Time Stamp of a Session Establishment Request is now compared with the stored one of the peer
+  (the entity of the CP F-SEID address), as that clause says (it was only read from Heartbeats): an older stamp drops the request (`Discarded(StaleRecoveryTimeStamp)`), a newer one reports `PeerRestarted`,
+  deletes the association and answers Cause 72.

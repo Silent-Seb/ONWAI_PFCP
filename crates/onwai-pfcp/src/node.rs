@@ -1274,6 +1274,47 @@ impl Node {
                         });
                     }
                     _ if is_session_related(t) => {
+                        // the Recovery Time Stamp of a Session Establishment Request belongs to the entity of the address in its CP F-SEID
+                        // and is compared like the one of a Heartbeat (TS 23.007 clause 19A)
+                        if let Body::SessionEstablishmentRequest(r) = &d.message.body
+                            && let Some(rts) = &r.recovery_time_stamp
+                        {
+                            let owner = [
+                                r.cp_f_seid.ipv4.map(IpAddr::V4),
+                                r.cp_f_seid.ipv6.map(IpAddr::V6),
+                            ]
+                            .into_iter()
+                            .flatten()
+                            .find_map(|ip| self.assoc_idx(ip))
+                            .unwrap_or(idx);
+                            match self.verdict(owner, rts.0) {
+                                // an older stamp: the request overtook a newer message, it is dropped (not answered)
+                                Verdict::Stale => {
+                                    self.event(Event::Discarded {
+                                        from,
+                                        why: Dropped::StaleRecoveryTimeStamp,
+                                    });
+                                    return;
+                                }
+                                // the peer restarted and did not set the association up again: it is gone, the request is refused
+                                // (Cause 72) and the peer has to set it up
+                                Verdict::Restarted(old) => {
+                                    self.peer_restarted(owner, old, rts.0);
+                                    self.reply_with(
+                                        from,
+                                        &header,
+                                        Cause::NO_ESTABLISHED_PFCP_ASSOCIATION,
+                                        None,
+                                    );
+                                    self.event(Event::Discarded {
+                                        from,
+                                        why: Dropped::NoAssociation(t),
+                                    });
+                                    return;
+                                }
+                                Verdict::Fine => {}
+                            }
+                        }
                         self.scan_load(now, idx, &d.message.body);
                         if is_request(t) {
                             let id = self.defer(now, from, header);
