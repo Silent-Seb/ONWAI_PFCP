@@ -7,12 +7,13 @@
 use libfuzzer_sys::fuzz_target;
 use pfcp_msg::{Delivered, Interface, Note, Received, encode_bundle, receive};
 
-const INTERFACES: [Interface; 5] = [
+const INTERFACES: [Interface; 6] = [
     Interface::Sxa,
     Interface::Sxb,
     Interface::Sxc,
     Interface::N4,
     Interface::N4mb,
+    Interface::SxaSxb,
 ];
 
 fn delivered_once(bytes: &[u8], interface: Interface) -> Delivered {

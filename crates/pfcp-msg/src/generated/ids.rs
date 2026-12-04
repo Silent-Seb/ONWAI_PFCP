@@ -99,7 +99,7 @@ impl MessageType {
             57 => [true, true, true, true, true],
             _ => return false,
         };
-        a[i.index()]
+        i.applies_in(&a)
     }
 }
 

@@ -82,7 +82,7 @@ fn message_on(i: Interface, session: bool) -> impl Strategy<Value = Vec<u8>> {
                 let on: Vec<_> = MESSAGES
                     .iter()
                     .filter(|m| {
-                        m.appl[i.index()] && (!session || is_session_related(m.message_type))
+                        i.applies_in(&m.appl) && (!session || is_session_related(m.message_type))
                     })
                     .collect();
                 *on[pick.index(on.len())]
@@ -218,7 +218,7 @@ proptest! {
         h.encode(body.len(), &mut w).unwrap();
         w.put_bytes(&body);
         let bytes = w.into_vec();
-        let known_here = MESSAGES.iter().any(|m| m.message_type == t && m.appl[i.index()]);
+        let known_here = MESSAGES.iter().any(|m| m.message_type == t && i.applies_in(&m.appl));
         let r = receive(&bytes, i);
         prop_assert_eq!(r.len(), 1);
         if !known_here {

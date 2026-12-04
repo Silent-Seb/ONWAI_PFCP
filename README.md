@@ -4,7 +4,7 @@ A Rust library for **PFCP, the Packet Forwarding Control Protocol**: the interfa
 **4G EPC with CUPS** (Sxa SGW-C↔SGW-U, Sxb PGW-C↔PGW-U, Sxc TDF-C↔TDF-U) and of the **5G core** (N4 SMF↔UPF, N4mb for multicast/broadcast),
 written from **3GPP TS 29.244 Rel-20 v20.1.0**. One codec serves all of them; the interface is a runtime profile.
 
-> **Status: all 15 steps of the plan are done** and committed (nothing is pushed or published; version 0.0.1, `publish = false`). The library has been checked against
+> **Status: all 15 steps of the plan are done** and in the repository (not published to crates.io: version 0.0.1, `publish = false`). The library has been checked against
 > hand vectors, scapy's PFCP layer, Wireshark's dissector, property tests and fuzzing, but **not against traffic from a field implementation**: no such capture was available
 > ([`docs/testing.md`](docs/testing.md)). Rules taken from specifications that are not in the local folder are marked **verify**; see [`docs/specs.md`](docs/specs.md).
 
@@ -41,7 +41,7 @@ PFCP is one protocol with one IE space. The spec's tables have an *Applicability
 |---|---|---|---|
 | Sxa | SGW-C ↔ SGW-U | 4G CUPS | `Sxa` |
 | Sxb | PGW-C ↔ PGW-U | 4G CUPS | `Sxb` |
-| Sxa/Sxb combined | SGW-C+PGW-C ↔ SGW-U+PGW-U | 4G CUPS | `Sxa` and `Sxb` (one association, both profiles) |
+| Sxa/Sxb combined | SGW-C+PGW-C ↔ SGW-U+PGW-U | 4G CUPS | `SxaSxb` (one association; a message or IE is accepted if Sxa or Sxb defines it, a mandatory IE is required where both do) |
 | Sxc | TDF-C ↔ TDF-U | 4G CUPS | `Sxc` |
 | N4 | SMF ↔ UPF | 5G | `N4` |
 | N4mb | MB-SMF ↔ MB-UPF | 5G MBS | `N4mb` |

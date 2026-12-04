@@ -311,7 +311,7 @@ fn the_name_tables_agree_with_each_other() {
         for i in Interface::ALL {
             assert_eq!(
                 t.applies(i),
-                m.appl[i.index()],
+                i.applies_in(&m.appl),
                 "{} on {}",
                 m.name,
                 i.name()

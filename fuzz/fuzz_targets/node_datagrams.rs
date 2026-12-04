@@ -23,12 +23,13 @@ use onwai_pfcp::msg::{Body, Interface, NodeReportRequest, Received, receive};
 use onwai_pfcp::profile::fivegs;
 use onwai_pfcp::{Class, Config, Event, Node, Output, RequestId, Role, SessionRequest};
 
-const INTERFACES: [Interface; 5] = [
+const INTERFACES: [Interface; 6] = [
     Interface::Sxa,
     Interface::Sxb,
     Interface::Sxc,
     Interface::N4,
     Interface::N4mb,
+    Interface::SxaSxb,
 ];
 
 fn peer(n: u8) -> SocketAddr {

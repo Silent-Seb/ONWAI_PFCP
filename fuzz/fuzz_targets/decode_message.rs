@@ -7,12 +7,13 @@ use libfuzzer_sys::fuzz_target;
 use pfcp_msg::wire::{Datagram, parse_ies};
 use pfcp_msg::{Interface, Received, receive};
 
-const INTERFACES: [Interface; 5] = [
+const INTERFACES: [Interface; 6] = [
     Interface::Sxa,
     Interface::Sxb,
     Interface::Sxc,
     Interface::N4,
     Interface::N4mb,
+    Interface::SxaSxb,
 ];
 
 fuzz_target!(|data: &[u8]| {

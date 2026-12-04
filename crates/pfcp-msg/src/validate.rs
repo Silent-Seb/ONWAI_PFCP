@@ -58,7 +58,7 @@ fn check_fields(
     for f in fields {
         let mut present = ies.iter().filter(|ie| ie.ie_type == f.ie_type).peekable();
         if present.peek().is_none() {
-            if f.presence == Presence::Mandatory && f.applies(i) {
+            if f.presence == Presence::Mandatory && f.applies_everywhere(i) {
                 let cause = if chain_mandatory {
                     Cause::MANDATORY_IE_MISSING
                 } else {

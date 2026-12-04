@@ -38,7 +38,12 @@ pub struct FieldSpec {
 
 impl FieldSpec {
     pub fn applies(&self, i: Interface) -> bool {
-        self.appl[i.index()]
+        i.applies_in(&self.appl)
+    }
+
+    /// Is the IE defined on every reference point `i` stands for (a mandatory IE is required only then)?
+    pub fn applies_everywhere(&self, i: Interface) -> bool {
+        i.applies_everywhere_in(&self.appl)
     }
 }
 

@@ -102,3 +102,7 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   and message type; otherwise it is `Discarded(UnexpectedResponse)`. `Config::match_response_port` (default `true`) switches the port check off for a peer that answers from another port. **Changed:** new `Config` field.
 - **SMF set information (clauses 5.22.2, 5.22.3):** `Config::smf_set_id` and `Config::alternative_smf_ips` are sent by a CP function on N4 / N4mb in its Association Setup Request and Response (they could only be added
   to the request by hand); `AssociationInfo::smf_set_id` and `alternative_smf_ips` keep what the peer sent in a setup (request or response) or update. **Changed:** new `Config` and `AssociationInfo` fields.
+- **Combined Sxa/Sxb (`Interface::SxaSxb`):** the README promised one association for a combined SGW-C+PGW-C and SGW-U+PGW-U, but a node had one `Interface`, and neither Sxa nor Sxb contains the other
+  (Sxa has the BAR, Sxb has PFD management and the QER/URR content). The new variant accepts what Sxa or Sxb defines and requires a mandatory IE only where both define it. **Changed:**
+  `Interface::index()` is replaced by `applies_in` / `applies_everywhere_in` (the combined interface has no single position); `Interface::ALL` still lists the five reference points; new enum variant. The
+  fuzz targets run it too.

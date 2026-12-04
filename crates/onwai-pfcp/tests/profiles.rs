@@ -568,3 +568,47 @@ fn a_pdu_session_from_establishment_to_deletion_on_two_nodes() {
         Some(now + smf.node.config().heartbeat.interval)
     );
 }
+
+#[test]
+fn a_combined_sgw_u_pgw_u_takes_the_messages_of_sxa_and_of_sxb() {
+    // an Sxa bearer and an Sxb bearer pass the checks of the combined interface, which is the union of the two
+    let sxa = eps::sxa_session_establishment(&sgw_bearer(None));
+    check_on(
+        Interface::SxaSxb,
+        Body::SessionEstablishmentRequest(sxa),
+        eps::ESTABLISHMENT_SEID,
+    );
+    let sxb = eps::sxb_session_establishment(&eps::PgwBearer {
+        pgw_c_node_id: node(1),
+        pgw_c_f_seid: smf_fseid(),
+        apn: "internet.mnc001.mcc001.gprs",
+        pdn_type: PdnType::IPV4,
+        ue_ip: rules::ue_ipv4(Ipv4Addr::new(10, 45, 0, 7)),
+        s5u_local: rules::choose_teid(true, false),
+        sgw: None,
+        mbr_kbps: None,
+        gbr_kbps: None,
+        volume_threshold: None,
+    })
+    .unwrap();
+    check_on(
+        Interface::SxaSxb,
+        Body::SessionEstablishmentRequest(sxb),
+        Seid(0),
+    );
+    // a message that exists on Sxb only (PFD Management) and the combined interface
+    use onwai_pfcp::msg::MessageType;
+    assert!(!MessageType(3).applies(Interface::Sxa));
+    assert!(MessageType(3).applies(Interface::Sxb));
+    assert!(MessageType(3).applies(Interface::SxaSxb));
+    // what Sxb requires (Precedence in a Create PDR) is not required of a sender that may be on Sxa, which has no Precedence
+    let sxa = eps::sxa_session_establishment(&sgw_bearer(None));
+    let m = Message::session(
+        eps::ESTABLISHMENT_SEID,
+        SeqNo::new(1).unwrap(),
+        Body::SessionEstablishmentRequest(sxa),
+    );
+    assert!(m.encode_for(Interface::Sxa).is_ok());
+    assert!(m.encode_for(Interface::SxaSxb).is_ok());
+    assert!(m.encode_for(Interface::Sxb).is_err());
+}

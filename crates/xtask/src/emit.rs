@@ -439,7 +439,7 @@ fn ids(cx: &Ctx) -> String {
     }
     writeln!(
         o,
-        "            _ => return false,\n        }};\n        a[i.index()]\n    }}\n}}\n"
+        "            _ => return false,\n        }};\n        i.applies_in(&a)\n    }}\n}}\n"
     )
     .unwrap();
     // ie types
