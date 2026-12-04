@@ -158,7 +158,7 @@ pub enum Event {
         peer: SocketAddr,
         applications: Vec<Vec<u8>>,
     },
-    /// A session related message from an associated peer. Requests carry an `id`; the session procedures answer them (step 11).
+    /// A session related message from an associated peer. Requests carry an `id`; answer them with [`Node::respond_session`].
     Session {
         id: Option<RequestId>,
         peer: SocketAddr,

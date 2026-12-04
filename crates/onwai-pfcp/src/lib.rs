@@ -1,8 +1,8 @@
 //! PFCP node procedures of 3GPP TS 29.244 clause 6.2 as a **sans-IO state machine**: a [`Node`] takes datagrams and the current time and
 //! produces datagrams to send and [`Event`]s. It owns no socket and reads no clock, so every procedure and timer is testable with a
-//! simulated clock; `onwai-pfcp-udp` (step 12) drives it with tokio.
+//! simulated clock; `onwai-pfcp-udp` drives it with tokio.
 //!
-//! What it does (step 9):
+//! Node procedures:
 //! * **Heartbeat** (6.2.2): answers every Heartbeat Request, even from unknown peers; probes every associated peer; counts missed
 //!   responses; declares a path failure after a configurable number of misses.
 //! * **Restart detection** (TS 23.007 clause 19A): compares the Recovery Time Stamp of Heartbeat messages with the one stored for the
@@ -14,10 +14,10 @@
 //! * **Node Report** (6.2.9), **Session Set Deletion** and **Session Set Modification**: delivered to the application as events that
 //!   it answers with [`Node::respond`].
 //! * Session related messages from a peer without association are rejected with Cause 72 (clause 5.8.3); from an associated peer they
-//!   are delivered as [`Event::Session`] (the session procedures are step 11).
+//!   are delivered as [`Event::Session`] (see the session procedures below).
 //! * Messages that make no sense in their direction (a Node Report Request sent to a UP function) are dropped (clause 7.6.5).
 //!
-//! Reliability and load (step 10):
+//! Reliability and load:
 //! * **Retransmission** (6.4): every request is queued; T1 ([`Config::t1`]) after the last transmission it is sent again with the very
 //!   same octets, at most N1 ([`Config::n1`]) times; then it fails with [`Event::RequestFailed`] (or `AssociationSetupFailed(TimedOut)`).
 //!   A Heartbeat Request is one of these: it counts as missed when its retransmissions are used up.
@@ -31,7 +31,7 @@
 //!   [`Event::LoadUpdated`], [`Event::OverloadUpdated`], [`Event::OverloadEnded`]) and **throttles** its requests with the "Loss"
 //!   algorithm of Annex A.1 and the message prioritization of 6.2.4.5 ([`NodeError::Throttled`], [`Class`]).
 //!
-//! Session procedures (step 11): [`Node::respond_session`] answers a delivered session request with a response that the application built
+//! Session procedures: [`Node::respond_session`] answers a delivered session request with a response that the application built
 //! (it copies the sequence number and priority of the request, is checked against the tables of the interface, is kept for
 //! retransmissions and carries the UP function's Load/Overload Control Information); [`SessionIds`] applies the SEID rules of clause
 //! 7.2.2.4.2; the [`profile`] module assembles the messages of 4G CUPS ([`profile::eps`]) and 5GS ([`profile::fivegs`]). The session and

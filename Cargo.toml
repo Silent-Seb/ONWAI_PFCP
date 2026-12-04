@@ -8,6 +8,9 @@ edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
 authors = ["ONWAI_PFCP contributors"]
+repository = "https://github.com/Silent-Seb/ONWAI_PFCP"
+keywords = ["pfcp", "3gpp", "5g", "upf", "cups"]
+categories = ["network-programming", "parser-implementations", "encoding"]
 publish = false
 
 [workspace.dependencies]

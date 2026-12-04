@@ -53,3 +53,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   property tests (proptest, dev-dependency only) in `pfcp-wire`, `pfcp-ie` and `pfcp-msg`; a `fuzz-smoke` CI job (one minute per target). **Fixed:** `receive` answered a
   message whose Length promised more octets than the datagram held with Cause 68 even if its type is unknown or not defined on the reference point (clauses 7.6.4, 7.6.5); such a
   message is now dropped like any other of that type, and a node no longer sends a response its own receiver refuses.
+- **Step 15, housekeeping:** README rewritten to the state of the code (status, structure, usage) with code blocks that are excerpts of the examples and a checker
+  (`tools/check_readme_examples.py`, CI step); `docs/architecture.md`; crate-level documentation without plan wording ("step N"); workspace metadata (repository,
+  keywords, categories) and crate descriptions; CONTRIBUTING (documentation rules) and NOTICE (tools that were run, not included).

@@ -5,8 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
 publish.workspace = true
-description = "PFCP (3GPP TS 29.244) node procedures as a sans-IO state machine: association, heartbeat, restart detection, node level messages"
+description = "PFCP (3GPP TS 29.244) procedures as a sans-IO state machine: association, heartbeat and restart detection, T1/N1 retransmission, load and overload control, session request plumbing, 4G and 5G message builders"
 
 [dependencies]
 pfcp-msg = { path = "../pfcp-msg" }

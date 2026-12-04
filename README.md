@@ -4,16 +4,16 @@ A Rust library for **PFCP, the Packet Forwarding Control Protocol**: the interfa
 **4G EPC with CUPS** (Sxa SGW-C↔SGW-U, Sxb PGW-C↔PGW-U, Sxc TDF-C↔TDF-U) and of the **5G core** (N4 SMF↔UPF, N4mb for multicast/broadcast),
 written from **3GPP TS 29.244 Rel-20 v20.1.0**. One codec serves all of them; the interface is a runtime profile.
 
-> **Status: steps 0-9 of 15 are done** (repository, specs, plan, the spec model extracted from TS 29.244, the `pfcp-wire` crate, and all 284 leaf IEs in `pfcp-ie`, and the generated `pfcp-msg`: 25 message structs and 121 grouped-IE structs). Nothing below the "Using it" heading exists yet: the API shown there is the
-> **planned** API the checklist commits to, and it is marked as such. The checklist at the end is kept ticked.
-> Rules taken from specifications that are not in the local folder are marked **verify**; see [`docs/specs.md`](docs/specs.md).
+> **Status: all 15 steps of the plan are done** and committed (nothing is pushed or published; version 0.0.1, `publish = false`). The library has been checked against
+> hand vectors, scapy's PFCP layer, Wireshark's dissector, property tests and fuzzing, but **not against traffic from a field implementation**: no such capture was available
+> ([`docs/testing.md`](docs/testing.md)). Rules taken from specifications that are not in the local folder are marked **verify**; see [`docs/specs.md`](docs/specs.md).
 
 **It is a library, not a network function.** It does not forward packets, does not store PDR/FAR/QER/URR state and has no UPF or SMF logic. You plug it into
 an SMF, UPF, SGW-C/U, PGW-C/U, TDF or into a test tool, and you keep ownership of session state and of what the rules mean.
 
 ---
 
-## What is planned
+## What it is
 
 | Layer | Content | Spec |
 |---|---|---|
@@ -50,28 +50,27 @@ Typical choices: an SMF talks `N4`; a combined SMF+PGW-C talks `N4` toward a UPF
 IE may legally appear on that reference point, and decoding with an interface reports IEs that do not belong. Thin helper modules `profile::eps` and `profile::fivegs` build the usual
 message content (4G bearer-oriented, 5G PDU-session and QFI-oriented); they only assemble message types and own no state.
 
-## Repository structure (planned)
+## Repository structure
 
 ```
 ONWAI_PFCP/
-  README.md            this file: plan, use, structure, checklist
+  README.md            this file: use, structure, checklist
   CLAUDE.md            rules of the repo
   CHANGELOG.md  CONTRIBUTING.md  NOTICE.md  LICENSE  deny.toml  rust-toolchain.toml  rustfmt.toml
   Cargo.toml           workspace (edition 2024, unsafe forbidden)
-  .github/workflows/   ci.yml: fmt, clippy, tests, rustdoc -D warnings, cargo-deny
+  .github/workflows/   ci.yml: fmt, clippy, tests, xtask check, examples, Wireshark check, simulators, rustdoc -D warnings, fuzz smoke, cargo-deny
   specs/model/         committed, hash-pinned JSON extracted from TS 29.244 (structure tables only); never edited by hand
   codegen/             spec-source.toml: the pinned docx and the hashes of the model files
-  tools/               extract_29244_model.py (python3 -I, stdlib only), pcap helpers, vector generators
+  tools/               extract_29244_model.py, check_readme_examples.py, run_simulators.sh, the scapy and Wireshark checks, pcap extraction
   crates/
-    pfcp-wire/         (done) Reader/Writer, header, TLV, sequence numbers, RawIe, vendor-specific IEs, bundling
-    pfcp-ie/           (done, steps 3-6) hand-written leaf IEs, 284 of them
-    pfcp-msg/          (steps 7-8 done) GENERATED messages and grouped IEs, Body enum, Interface; Message, receive(), validation
-    onwai-pfcp/        (step 9 done) sans-IO node procedures; steps 10-11 add reliability, load control, session procedures, profile::{eps, fivegs}
-    onwai-pfcp-udp/    tokio UDP endpoint, examples
+    pfcp-wire/         Reader/Writer, header, TLV, sequence numbers, RawIe, vendor-specific IEs, bundling
+    pfcp-ie/           the 284 hand-written leaf IEs
+    pfcp-msg/          GENERATED messages and grouped IEs, Body enum, Interface; Message, receive() (clause 7.6), validation
+    onwai-pfcp/        sans-IO node: association, heartbeat, retransmission, load/overload, session plumbing, profile::{eps, fivegs}
+    onwai-pfcp-udp/    tokio UDP endpoint and the simulators (smf_sim/upf_sim, sgwc_sim/sgwu_sim)
     xtask/             cargo xtask gen | check (the generator)
-  testdata/            hex vectors and cleared captures
-  fuzz/                cargo-fuzz targets
-  docs/                specs.md (what is local), architecture.md, ie-coverage.md (generated), procedures.md, testing.md
+  fuzz/                cargo-fuzz targets (own workspace, nightly)
+  docs/                architecture.md, procedures.md, testing.md, specs.md, spec-model.md, ie-coverage.md (generated)
 ```
 
 **Design in four rules.** (1) The generator reads the *regular* tables of the specification (which IEs a message or grouped IE carries, M/C/O, repeatable or not, per-interface X marks, the
@@ -81,52 +80,196 @@ procedure and timer is tested deterministically; only `onwai-pfcp-udp` owns sock
 
 ## Using it
 
-The code below is [`crates/pfcp-msg/examples/n4_session_establishment.rs`](crates/pfcp-msg/examples/n4_session_establishment.rs) (CI runs it); the
-transport and the node procedures of steps 9 to 12 are not written yet.
+The code below is excerpted from files that CI builds and runs: [`crates/pfcp-msg/examples/n4_session_establishment.rs`](crates/pfcp-msg/examples/n4_session_establishment.rs)
+for the codec and [`crates/onwai-pfcp-udp/examples/common/mod.rs`](crates/onwai-pfcp-udp/examples/common/mod.rs) for the node and the transport.
+`python3 -I tools/check_readme_examples.py` (a CI step) fails if a block here is not an excerpt of its file; a `// ...` line marks a gap.
 
-*Build and send a request (SMF side, N4):*
+**1. The codec, no I/O** (`pfcp-msg`). *Build a request (SMF side, N4):*
+<!-- from: crates/pfcp-msg/examples/n4_session_establishment.rs -->
 ```rust
-let mut req = SessionEstablishmentRequest::new(smf_node_id, cp_f_seid);
-let mut pdr = CreatePdr::new(PdrId(1), Pdi::new(SourceInterface::ACCESS));
-pdr.precedence = Some(Precedence(255));
-req.create_pdr.push(pdr);
-req.create_far.push(CreateFar::new(FarId(1), ApplyAction::new().with(ApplyAction::FORW)));
-let msg = Message::session(Seid(0), SeqNo::new(1)?, Body::SessionEstablishmentRequest(req));
-let datagram = msg.encode_for(Interface::N4)?;      // refuses what N4 does not define or requires
+    let smf_node = NodeId::Ipv4("192.0.2.10".parse().unwrap());
+    let cp_f_seid = Fseid {
+        seid: Seid(0x1001),
+        ipv4: Some("192.0.2.10".parse().unwrap()),
+        ipv6: None,
+    };
+    let mut req = SessionEstablishmentRequest::new(smf_node, cp_f_seid);
+
+    let mut pdi = Pdi::new(SourceInterface::ACCESS);
+    pdi.local_f_teid = Some(Fteid::Choose {
+        ipv4: true,
+        ipv6: false,
+        choose_id: None,
+    }); // the UPF allocates the TEID
+    let mut pdr = CreatePdr::new(PdrId(1), pdi);
+    pdr.precedence = Some(Precedence(255));
+    pdr.outer_header_removal = Some(OuterHeaderRemoval::new(
+        OuterHeaderRemovalDescription::GTPU_UDP_IPV4,
+    ));
+    pdr.far_id = Some(FarId(1));
+    req.create_pdr.push(pdr);
+
+    let mut far = CreateFar::new(FarId(1), ApplyAction::new().with(ApplyAction::FORW));
+    let mut fwd = ForwardingParameters::new();
+    fwd.destination_interface = Some(DestinationInterface::CORE);
+    fwd.network_instance = Some(NetworkInstance::from_dotted("internet").unwrap());
+    far.forwarding_parameters = Some(fwd);
+    req.create_far.push(far);
+
+    // the Session Establishment Request carries SEID 0: the UPF's SEID is not known yet (clause 7.2.2.4.2)
+    let msg = Message::session(
+        Seid(0),
+        SeqNo::new(1).unwrap(),
+        Body::SessionEstablishmentRequest(req),
+    );
+    let datagram = msg.encode_for(Interface::N4).expect("a valid N4 message");
 ```
 
-*Receive a datagram (UPF side) and apply clause 7.6:*
+*Receive a datagram (UPF side) and apply clause 7.6:* `receive` takes a UDP payload apart (bundles included) and returns one `Received` per message.
+<!-- from: crates/pfcp-msg/examples/n4_session_establishment.rs -->
 ```rust
-for received in receive(&datagram, Interface::N4) {
-    match received {
-        Received::Delivered(d) => match &d.message.body {          // d.findings: what to log
-            Body::SessionEstablishmentRequest(r) => { /* r.create_pdr, r.create_far, r.node_id ... */ }
-            _ => {}
-        },
-        Received::BadRequest(bad) => {                              // Cause 66/67/68/69 + Offending IE
-            if let Some(Ok(reply)) = bad.response(my_node_id_and_other_plain_ies, peer_seid) { send(reply.encode()?); }
+    for received in receive(&datagram, Interface::N4) {
+        match received {
+            Received::Delivered(d) => {
+                let Body::SessionEstablishmentRequest(r) = &d.message.body else {
+                    unreachable!()
+                };
+                println!(
+                    "UPF got {} from {:?}: {} PDR, {} FAR, {} findings",
+                    d.message.body.name(),
+                    r.node_id,
+                    r.create_pdr.len(),
+                    r.create_far.len(),
+                    d.findings.len()
+                );
+            }
+            other => println!("UPF: {other:?}"),
         }
-        Received::VersionNotSupported { seq: Some(s), .. } => send(Message::version_not_supported(s).encode()?),
-        Received::BadResponse(b) => { /* stop retransmitting the request with b.header.seq */ }
-        _ => {}                                                     // Discarded, RejectedResponse
+    }
+```
+
+*Answer a request that cannot be used* (here: no Create PDR, which N4 requires). `BadRequest::response` builds the response with the Cause and the Offending IE the clause asks for;
+`Received::VersionNotSupported` and `Received::BadResponse` have their own handling (`Message::version_not_supported`; stop retransmitting).
+<!-- from: crates/pfcp-msg/examples/n4_session_establishment.rs -->
+```rust
+    // --- a broken request: the same message without any Create PDR (mandatory on every interface) ---
+    let mut broken = msg.clone();
+    if let Body::SessionEstablishmentRequest(r) = &mut broken.body {
+        r.create_pdr.clear();
+    }
+    let datagram = broken.encode().unwrap();
+    if let Some(Received::BadRequest(bad)) = receive(&datagram, Interface::N4).into_iter().next() {
+        println!(
+            "UPF rejects: Cause {:?}, offending IE type {:?}",
+            bad.cause, bad.offending_ie
+        );
+        let upf_node = NodeId::Ipv4("192.0.2.20".parse().unwrap());
+        let own_ies = vec![upf_node.to_raw().unwrap()];
+        if let Some(Ok(reply)) = bad.response(own_ies, Some(Seid(0x1001))) {
+            println!(
+                "UPF answers {} with Cause {:?}",
+                reply.body.name(),
+                reply.cause()
+            );
+        }
     }
 }
 ```
 
-*4G or 5G:* the same types serve both; pass `Interface::Sxa`, `Sxb`, `Sxc`, `N4` or `N4mb` to `receive`, `encode_for` and `check`. A node that
-serves several (an SMF+PGW-C) keeps one `Interface` per association.
+Pass `Interface::Sxa`, `Sxb`, `Sxc`, `N4` or `N4mb` to `receive`, `encode_for` and `check`; the same types serve 4G and 5G. A node that serves several (an SMF+PGW-C)
+keeps one `Interface` per association. *Vendor-specific and unknown IEs* are `RawIe`s in the `extra` list of the message or grouped IE they arrived in, and are written back unchanged.
 
-*Vendor-specific and unknown IEs* are `RawIe`s in the `extra` list of the message or grouped IE they arrived in, and are written back unchanged.
+**2. Message content for a session** (`onwai-pfcp::profile`): builders that assemble the usual PDR/FAR/QER/URR sets for a 5G PDU session (`profile::fivegs`) or a 4G bearer
+(`profile::eps`), checked against the tables of their reference point. They own no state; `SessionIds` applies the SEID rules of clause 7.2.2.4.2.
+<!-- from: crates/onwai-pfcp-udp/examples/common/mod.rs -->
+```rust
+let (establish, update) = match interface {
+    Interface::Sxa => (
+        Body::SessionEstablishmentRequest(eps::sxa_session_establishment(&eps::SgwBearer {
+            sgw_c_node_id: node_id,
+            sgw_c_f_seid: f_seid,
+            s1u_local: rules::choose_teid(true, false),
+            s5u_local: rules::choose_teid(true, false),
+            pgw: Tunnel::new(0x5000_0001, "192.0.2.50".parse().unwrap()),
+            enb: None,
+        })),
+        Body::SessionModificationRequest(eps::downlink_tunnel_update(gnb)),
+    ),
+    _ => (
+        Body::SessionEstablishmentRequest(
+            fivegs::pdu_session_establishment(&fivegs::PduSession {
+                smf_node_id: node_id,
+                smf_f_seid: f_seid,
+                dnn: "internet",
+                pdn_type: PdnType::IPV4,
+                ue_ip: rules::ue_ipv4_choose(),
+                s_nssai: Some(Snssai::new(1, Some(0x010203))),
+                qfi: 9,
+                n3_local: rules::choose_teid(true, false),
+                gnb: None,
+                session_ambr_kbps: Some((100_000, 200_000)),
+                volume_threshold: Some(10_000_000),
+            })
+            .expect("valid DNN"),
+        ),
+        Body::SessionModificationRequest(fivegs::gnb_tunnel_update(gnb)),
+    ),
+};
+```
 
-*On the network* (`onwai-pfcp-udp`): `Endpoint::bind(addr, Config::new(role, interface, node_id, recovery_time_stamp))` starts a node on a UDP socket;
-`endpoint.setup_association(peer).await`, `endpoint.send_session_request(peer_ip, request).await` and the other requests end with the response; what the peer sends
-(requests to answer, restarts, path failures, load information) arrives from `endpoint.next_event().await`. Try it with the simulators, which run on 127.0.0.1 to .4 port 8805:
+**3. On the network** (`onwai-pfcp-udp`). `Endpoint::bind` starts a `Node` on a UDP socket; requests are futures that end with the response (T1/N1 retransmission, duplicate
+handling, heartbeats, restart detection and throttling are the node's); whatever the peer sends that needs the application arrives from `next_event`.
+<!-- from: crates/onwai-pfcp-udp/examples/common/mod.rs -->
+```rust
+let cfg = config(onwai_pfcp::Role::ControlPlane, interface, bind, 8805);
+let mut ep = Endpoint::bind(bind, cfg).await.expect("bind");
+// ...
+let info = cp.setup_association(up).await?;
+// ...
+let response = cp
+    .send_session_request(up.ip(), ids.request(establish))
+    .await?;
+let Body::SessionEstablishmentResponse(r) = &response.body else {
+    return Err(Error::Closed);
+};
+ids.learn_from_response(r);
+// ...
+// the UP function now reports downlink data
+let mut reported = false;
+while let Some(event) = cp.next_event().await {
+    if let Event::Session {
+        id: Some(id),
+        delivered,
+        ..
+    } = event
+        && let Body::SessionReportRequest(r) = &delivered.message.body
+    {
+        reported = r.report_type.contains(ReportType::DLDR);
+        cp.respond_session(
+            id,
+            ids.response_seid(),
+            Body::SessionReportResponse(onwai_pfcp::msg::SessionReportResponse::new(
+                Cause::REQUEST_ACCEPTED,
+            )),
+        )
+        .await?;
+        break;
+    }
+}
+// ...
+cp.release_association(up.ip()).await?;
+```
+
+Try it with the simulators, which run on 127.0.0.1 to .4 port 8805; the second command exits 0 if the whole session ran through:
 
 ```text
 cargo run -p onwai-pfcp-udp --example upf_sim &      # N4, UPF at 127.0.0.2
 cargo run -p onwai-pfcp-udp --example smf_sim        # association, PDU session, modification, DL data notification, deletion, release
 tools/run_simulators.sh                              # both pairs (N4, and sgwc_sim / sgwu_sim on Sxa), as in CI
 ```
+
+Without a network, the node is driven by hand: `Node::handle_datagram(now, from, bytes)`, `handle_timeout(now)`, `poll_timeout()` and `poll_output()` (see
+[`docs/procedures.md`](docs/procedures.md) and `crates/onwai-pfcp/tests/`); the clock is whatever `Instant` you pass.
 
 ## Error handling
 
@@ -136,8 +279,8 @@ and logical errors need session state, so only mandatory presence, malformed len
 
 ## Timers and defaults
 
-T1, N1 and the heartbeat interval are implementation-specific in TS 29.244 §6.4 and §6.2.2; they are configuration with these defaults, marked **verify** against TS 23.007 (downloaded, not yet read for
-this): T1 = 3 s, N1 = 3 (a request is sent at most 1 + N1 times, so it fails `(1 + N1) × T1` = 12 s after the first transmission), heartbeat every
+T1, N1 and the heartbeat interval are implementation-specific in TS 29.244 §6.4 and §6.2.2; they are configuration. TS 23.007 clause 20 says a peer is detected as unavailable by "a series of" Heartbeat Requests without a response
+"within a period of time" and gives no numbers, so the defaults are ours (**verify** against your operator's practice): T1 = 3 s, N1 = 3 (a request is sent at most 1 + N1 times, so it fails `(1 + N1) × T1` = 12 s after the first transmission), heartbeat every
 30 s, path failure after 1 Heartbeat Request that used up its retransmissions (`HeartbeatConfig::miss_limit`), responses kept 30 s for retransmitted requests.
 
 ## Where the rules come from
@@ -183,4 +326,4 @@ Property tests (`proptest`) run with `cargo test`. Fuzzing needs nightly and `ca
 - [x] **12. `onwai-pfcp-udp`** (tokio): `Endpoint` owns a UDP socket (IPv4 or IPv6) and a `Node` on a task and runs its loop on tokio's clock. **Futures** for the requests (`setup_association`, `release_association`, `update_association`, `provision_pfds`, `send_node_report`, `delete_session_set`, `send_session_request`) end with the response `Message` or an `Error` (`TimedOut` after `(1+N1)·T1`, `Rejected`, `Unusable`, `Node(Throttled | NoAssociation | ...)`, `Closed`); an **event stream** (`next_event`) for what no future consumed (requests of the peer with a `RequestId`, `PeerRestarted`, `PathFailure`, `LoadUpdated`, ...), answered with `respond` / `respond_session`; `with_node` runs a closure on the node (load advertising, association table, ...); `Impairment` drops datagrams. Heartbeats, T1/N1, duplicates, restart detection, throttling and bundling are the node's. **Simulators** (`crates/onwai-pfcp-udp/examples/`): `smf_sim` / `upf_sim` (N4) and `sgwc_sim` / `sgwu_sim` (Sxa) share `examples/common/mod.rs` (a UP function that allocates TEIDs, answers sessions, reports downlink data, returns a final usage report; a CP function that runs association, establishment, modification, downlink data notification, deletion, release) and run on 127.0.0.1-4:8805; `tools/run_simulators.sh` runs both pairs and is a CI step. 6 loopback tests (`tests/loopback.rs`): a PDU session on N4, a bearer on Sxa, a session on IPv6 `::1` (skipped without IPv6), lost datagrams (the first two datagrams to the UPF and the first establishment response are dropped: the requests are retransmitted and processed once), a peer that never answers (`TimedOut`, no association → refused), a restarted peer detected from its Heartbeat. Also: `Event::RequestFailed` carries the request's sequence number. Limits: the event queue is unbounded (drain it); one endpoint is one interface and role; a peer is its IP address, so two peers on one IP address are not told apart.
 - [x] **13. Verification against independent sources** ([`docs/testing.md`](docs/testing.md)): (a) **scapy's PFCP layer as an encoder oracle**: `tools/gen_scapy_vectors.py` builds 16 messages (node procedures, a 5G PDU session with PDR/FAR/QER/URR on N4, an Sxa bearer, reports with Load/Overload Control Information and message priority, a deletion with usage report, a rejection), committed as `crates/pfcp-msg/tests/vectors/scapy.txt`; `tests/vectors.rs` checks that they decode without findings, mean what they were built to mean, and that the IEs we would send are exactly the IEs received. (b) **Wireshark 4.6.9 as a decoder oracle**: `cargo run -p onwai-pfcp --example dump_pcap` writes every datagram of a simulated session (association, heartbeats, PFD management, a PDU session, bundled requests, a retransmission after a lost response, node report, release) to a pcap; `tools/check_wireshark.py` has `tshark` decode it and compares message types, sequence numbers, SEIDs, the IE types (grouped IEs, document order) and chosen values with an independent reading of the octets: 26 messages, nothing malformed, no expert warnings, no differences (a CI step). (c) `tools/check_scapy.py`: scapy reads the same capture and rebuilds identical octets. (d) the capture workflow: `tools/extract_pcap_pfcp.py` (pcap to hex, with address and text neutralising and a listing of the strings left), `crates/pfcp-msg/examples/decode_capture.rs`, and `tests/captures.rs` which runs every `tests/captures/*.txt` (decodes, loses nothing, the library's own `sim_n4.txt` also has no findings and re-encodes byte for byte). **Findings:** none in this library; scapy numbers PDN Type from 0 (the specification from 1). **Not done:** real field traces (none could be found publicly; the points marked **verify** need them): ask for lab captures of 4G CUPS and 5G N4.
 - [x] **14. Hardening** ([`docs/testing.md`](docs/testing.md), [`fuzz/README.md`](fuzz/README.md)): four cargo-fuzz targets: `decode_message` (`receive` on all five reference points), `decode_ie` (every implemented leaf IE, lenient and strict, and the TLV layer), `roundtrip` (what is delivered and can be encoded is a fixed point; bundles) and `node_datagrams` (the sans-IO node under scripted datagrams, time and answers; nothing it sends is refused by its own receiver), seeded by `cargo run -p pfcp-msg --example fuzz_seeds`; clean five-minute run of each. Property tests (proptest) for the header in every flag combination, the TLV layer, every leaf IE with damaged and cut values, and messages built from the tables for every type and reference point. CI: a one-minute fuzz smoke job, `cargo deny`, docs with `-D warnings`; MSRV = the pinned 1.100.0. One defect found and fixed: a truncated message was not judged by its type (clauses 7.6.4/7.6.5).
-- [ ] **15. Housekeeping**: CHANGELOG, CONTRIBUTING, crate metadata, README examples verified identical to `examples/`, docs finished. Not pushed until you ask.
+- [x] **15. Housekeeping**: README rewritten to the state of the code, its code blocks excerpted from the examples and checked by `tools/check_readme_examples.py` (CI step); `docs/architecture.md`; crate-level docs without plan wording; crate metadata (repository, keywords, categories, descriptions); CHANGELOG, CONTRIBUTING and NOTICE brought up to date. Not pushed until you ask.

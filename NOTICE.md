@@ -18,6 +18,13 @@ The protocol implemented here is specified in:
   23.003, 29.274, 29.281, 29.212, 29.213, 29.571, 38.415, 24.193, 24.501 (see `docs/specs.md` for versions and what is local)
 - IETF RFC 768, 791, 1035, 2474, 4656, 5357, 5905, 8200, 8762
 
+## Tools that were run, not included
+
+- scapy 2.8.0 (GPL-2.0-or-later) and Wireshark/tshark (GPL-2.0-or-later) are used as independent oracles by `tools/gen_scapy_vectors.py`, `tools/check_scapy.py`
+  and `tools/check_wireshark.py`. They are run, not linked or copied: what is committed from them is data (the octets of messages that scapy built,
+  `crates/pfcp-msg/tests/vectors/scapy.txt`), not code. The tests need neither of them.
+- cargo-fuzz and `proptest` (MIT or Apache-2.0) are development tools; the fuzz crate is its own workspace.
+
 > © 2026, 3GPP Organizational Partners (ARIB, ATIS, CCSA, ETSI, TSDSI, TTA, TTC). All rights reserved.
 
 The specifications are not covered by this repository's Apache-2.0 licence and remain subject to the terms stated by 3GPP and the IETF.

@@ -4,10 +4,11 @@
 //! and `decode` / `encode` that handle the header. Grouped IEs (messages, "Create PDR", ...) are not here; the generated `pfcp-msg`
 //! crate builds them from these.
 //!
-//! **Step 3 of the plan** (this part): identity, node and association level IEs: [`Cause`], [`NodeId`], [`Fseid`], [`Fteid`],
-//! [`FqCsid`], [`RecoveryTimeStamp`], [`UpFunctionFeatures`] / [`CpFunctionFeatures`] (every bit of the Rel-20 tables), the
-//! `PFCP..-Flags` IEs, [`NodeReportType`], [`RemoteGtpuPeer`], timers and sequence numbers, the rule identifiers and
-//! [`FailedRuleId`], SMF/CP addresses and a few more. Steps 4 to 6 add the rest.
+//! All 284 non-grouped IE types of Table 8.1.2-1 are here ([`IMPLEMENTED`] lists them): identity, node and association level IEs
+//! ([`Cause`], [`NodeId`], [`Fseid`], [`Fteid`], [`FqCsid`], [`RecoveryTimeStamp`], [`UpFunctionFeatures`] / [`CpFunctionFeatures`] with
+//! every bit of the Rel-20 tables), packet detection, forwarding and QoS, usage reporting and monitoring, ATSSS, MBS, TSC/TSN and the
+//! rest. Each type's documentation quotes its clause and figure. Where the specification is ambiguous the doc says **verify** and the
+//! decoder is tolerant ([`RedirectInformation`] port form, IP Address and Port Number Replacement, L2TP Proxy Authen ID).
 //!
 //! Policy (see [`Ie`]): decoding is lenient (spare bits ignored, extension octets skipped, unnamed bits of flag and feature IEs kept),
 //! encoding is strict (spare bits 0, `validate` first). `#![forbid(unsafe_code)]`.

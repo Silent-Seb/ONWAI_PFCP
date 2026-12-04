@@ -23,6 +23,12 @@ cargo xtask check
 cargo deny check        # `cargo install cargo-deny --locked`; CI runs it
 ```
 
+## Documentation
+- The code in `README.md` is excerpted from the examples; after changing an example run `python3 -I tools/check_readme_examples.py` (CI does).
+- Crate-level docs, `docs/architecture.md` (where to change what), `docs/procedures.md` and `docs/testing.md` say what the code does and what is not covered; change them with the code.
+- Public items that are not self-evident get a doc comment that quotes the clause (`RUSTDOCFLAGS="-D warnings" cargo doc` fails on broken links); a rule from a document that is not local is marked **verify**.
+- One commit per change that passes the checks above, with a message that says why.
+
 ## Tests
 - Every IE and message gets a round-trip test; flag-driven IEs get a test per flag combination that the clause allows.
 - Prefer vectors from an independent source (the spec figures, an independent PFCP implementation, a real capture) over vectors our own

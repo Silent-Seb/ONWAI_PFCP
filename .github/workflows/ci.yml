@@ -31,6 +31,8 @@ jobs:
         run: cargo xtask check
       - name: Examples run
         run: cargo run -q -p pfcp-msg --example n4_session_establishment
+      - name: The code in the README is the code of the examples
+        run: python3 -I tools/check_readme_examples.py
       - name: Wireshark's PFCP dissector reads what the library writes
         run: |
           sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q tshark
