@@ -56,7 +56,7 @@ jobs:
           workspaces: |
             .
             fuzz
-      - run: cargo install cargo-fuzz --locked
+      - run: cargo install cargo-fuzz --locked --version 0.13.2
       - name: seed corpus from the vectors, the capture and one value of every IE
         run: cargo +nightly run -q -p pfcp-msg --example fuzz_seeds -- fuzz/corpus
       - name: every target runs for a minute

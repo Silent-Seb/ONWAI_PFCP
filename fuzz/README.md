@@ -4,7 +4,7 @@ Needs a nightly toolchain and `cargo-fuzz` (neither is part of the pinned stable
 
 ```sh
 rustup toolchain install nightly --profile minimal
-cargo install cargo-fuzz --locked
+cargo install cargo-fuzz --locked --version 0.13.2
 ```
 
 Seed the corpus (the independent vectors, the captured session and one valid value of every leaf IE; the corpus is git-ignored), then run
