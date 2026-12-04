@@ -1,4 +1,4 @@
-//! Builders for the messages of the 4G CUPS interfaces ([`eps`]: Sxa and Sxb) and of N4 ([`fivegs`]).
+//! Builders for the messages of the 4G CUPS interfaces ([`eps`]: Sxa and Sxb; [`tdf`]: Sxc) and of N4 ([`fivegs`]).
 //!
 //! They only **assemble `pfcp_msg` types** from a few typed parameters; they own no state, send nothing and decide nothing (the
 //! session and rule store is the application's, as the README says). Every function returns the plain generated struct, so the
@@ -12,5 +12,6 @@
 pub mod eps;
 pub mod fivegs;
 pub mod rules;
+pub mod tdf;
 
 pub use rules::Tunnel;

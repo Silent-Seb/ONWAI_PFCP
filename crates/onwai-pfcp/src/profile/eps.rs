@@ -1,5 +1,5 @@
-//! 4G CUPS (TS 23.214): the sessions of the SGW-U and the PGW-U, with the control plane in the SGW-C and PGW-C (Sxa and Sxb). There is no builder
-//! for Sxc (a TDF-U): its rules are written with the generated types.
+//! 4G CUPS (TS 23.214): the sessions of the SGW-U and the PGW-U, with the control plane in the SGW-C and PGW-C (Sxa and Sxb). Sxc (a TDF-U) has its own
+//! builder in [`super::tdf`].
 //!
 //! The tunnel model of an EPS bearer in the user plane function:
 //!

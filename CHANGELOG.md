@@ -123,3 +123,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Performance (`onwai-pfcp`):** every datagram scanned the whole response cache and the list of requests waiting for the application (up to 10 000 entries each) to find expired ones, and every response stored in a full
   cache scanned it again to find the oldest. They are now kept in the order of their expiry: a datagram looks for expired entries at most every 100 ms and the work is proportional to what is removed. An expired
   entry is still never used (the lookup checks its time). `tests/loopback.rs` runs 2000 concurrent session requests.
+- **Sxc builder:** `profile::tdf` (`TdfSession`, `sxc_session_establishment`) builds the Session Establishment Request of a TDF-C: an uplink and a downlink PDR for the UE address (or none, for unsolicited application
+  reporting), the application to detect, forwarding FARs, an optional rate-limiting QER and a URR for the start and stop of traffic. Checked against the Sxc tables in `tests/profiles.rs`.

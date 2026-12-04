@@ -307,8 +307,8 @@ Property tests (`proptest`) run with `cargo test`. Fuzzing needs nightly and `ca
 
 - About 406 IE types is large. The order of the steps keeps the library round-tripping throughout via raw TLVs, and every leaf IE is checked against its own clause.
 - Conditional presence and state-dependent errors are out of reach of a stateless codec (see Error handling).
-- **Builders cover common shapes only.** `profile::eps` has the Sxa and Sxb bearer sessions (there is no builder for Sxc / a TDF-U, nor feature defaults for an SGW-U, PGW-U or
-  TDF-U); `profile::fivegs` has the PDU session, the gNB tunnel update, an UL CL branch and the reports. Every message, grouped IE and IE type can be built by hand from the
+- **Builders cover common shapes only.** `profile::eps` has the Sxa and Sxb bearer sessions, `profile::tdf` the Sxc session of a TDF-U (application detection, optional rate limit and start/stop of traffic reports; **verify** the URR triggers your operator needs), and there are no feature defaults for an SGW-U, PGW-U or
+  TDF-U; `profile::fivegs` has the PDU session, the gNB tunnel update, an UL CL branch and the reports. Every message, grouped IE and IE type can be built by hand from the
   generated types (`crates/onwai-pfcp/tests/profiles.rs` does it for ATSSS steering and an MBS session on N4mb); the builders are a convenience, not the whole API.
 - **What bounds the state.** PFCP has no authentication of its own: any source address that sends a valid Association Setup would get an association, and every request
   that is answered is kept to answer its retransmissions. The node therefore caps the number of associations (`Config::max_associations`, default 1024: one more peer is

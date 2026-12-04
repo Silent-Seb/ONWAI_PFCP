@@ -612,3 +612,53 @@ fn a_combined_sgw_u_pgw_u_takes_the_messages_of_sxa_and_of_sxb() {
     assert!(m.encode_for(Interface::SxaSxb).is_ok());
     assert!(m.encode_for(Interface::Sxb).is_err());
 }
+
+#[test]
+fn sxc_tdf_session_for_an_application() {
+    use onwai_pfcp::profile::tdf;
+    let session = |ue: Option<UeIpAddress>, mbr, report| tdf::TdfSession {
+        tdf_c_node_id: node(1),
+        tdf_c_f_seid: smf_fseid(),
+        ue_ip: ue,
+        application_id: Some(ApplicationId(b"video".to_vec())),
+        network_instance: Some(NetworkInstance::from_dotted("internet").unwrap()),
+        mbr_kbps: mbr,
+        report_traffic_start_stop: report,
+    };
+    for (ue, mbr, report) in [
+        (
+            Some(rules::ue_ipv4(Ipv4Addr::new(10, 45, 0, 9))),
+            None,
+            false,
+        ),
+        (
+            Some(rules::ue_ipv4(Ipv4Addr::new(10, 45, 0, 9))),
+            Some((1_000, 8_000)),
+            true,
+        ),
+        // unsolicited application reporting: no UE address in the PDI (clause 5.4.11)
+        (None, None, true),
+    ] {
+        let req = tdf::sxc_session_establishment(&session(ue, mbr, report));
+        assert_eq!((req.create_pdr.len(), req.create_far.len()), (2, 2));
+        assert_eq!(req.create_urr.len(), usize::from(report));
+        assert_eq!(req.create_qer.len(), usize::from(mbr.is_some()));
+        // the UE is the destination of what comes from the packet data network, and the source of what it sends
+        if ue.is_some() {
+            assert!(!req.create_pdr[0].pdi.ue_ip_address[0].destination);
+            assert!(req.create_pdr[1].pdi.ue_ip_address[0].destination);
+        } else {
+            assert!(
+                req.create_pdr
+                    .iter()
+                    .all(|p| p.pdi.ue_ip_address.is_empty())
+            );
+        }
+        // the table of Sxc accepts it, and so does no other interface that lacks what it uses
+        check_on(
+            Interface::Sxc,
+            Body::SessionEstablishmentRequest(req),
+            Seid(0),
+        );
+    }
+}
