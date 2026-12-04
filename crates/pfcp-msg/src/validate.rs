@@ -115,7 +115,11 @@ fn check_fields(
                 // a grouped IE with a null length is, for the few IEs below, how the CP function removes what it provisioned before: nothing
                 // inside it is missing, it is a removal (the null length of other IEs is not defined, and an Update FAR without its FAR ID
                 // is a request with a conditional IE missing)
-                if ie.data.is_empty() && NULL_LENGTH_REMOVES.contains(&f.ie_type) {
+                // inside an Update rule of a PFCP Session Modification Request every IE is removed that way (clause 5.2.1: "updating the Rule
+                // including the IEs to be removed with a null length")
+                if ie.data.is_empty()
+                    && (NULL_LENGTH_REMOVES.contains(&f.ie_type) || parent.starts_with("Update "))
+                {
                     continue;
                 }
                 // an instance with only its ID stops what that instance provisioned (clauses 5.33.8.2, 5.41.2)

@@ -646,3 +646,28 @@ fn a_header_handling_reporting_control_info_with_only_its_id_is_a_removal() {
     more.extend(tlv(MinimumWaitTime::TYPE, &other));
     assert!(missing_uri(&nest(more)));
 }
+
+#[test]
+fn inside_an_update_rule_a_grouped_ie_with_a_null_length_is_a_removal() {
+    // Update URR > Aggregated URRs with a null length removes the aggregation (clause 5.2.1); Aggregated URRs (Sxb) has mandatory parts
+    let urr_id = sample_value(UrrId::TYPE).unwrap();
+    let mut content = tlv(UrrId::TYPE, &urr_id);
+    content.extend(tlv(AggregatedUrrs::IE_TYPE, &[]));
+    let ies = parse_ies(&tlv(UpdateUrr::IE_TYPE, &content)).unwrap();
+    let c = check_message_ies(52, &ies, Interface::Sxb);
+    assert!(
+        !c.missing
+            .iter()
+            .any(|m| m.ie_type == AggregatedUrrId::TYPE || m.ie_type == Multiplier::TYPE),
+        "{c:?}"
+    );
+    // in a Create URR the same empty IE is an instance with its mandatory parts missing
+    let mut content = tlv(UrrId::TYPE, &urr_id);
+    content.extend(tlv(AggregatedUrrs::IE_TYPE, &[]));
+    let ies = parse_ies(&tlv(CreateUrr::IE_TYPE, &content)).unwrap();
+    let c = check_message_ies(50, &ies, Interface::Sxb);
+    assert!(
+        c.missing.iter().any(|m| m.ie_type == AggregatedUrrId::TYPE),
+        "{c:?}"
+    );
+}
