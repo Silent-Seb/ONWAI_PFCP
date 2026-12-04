@@ -68,6 +68,21 @@ association ends; `Snssai::new` refuses an SD above 24 bits instead of dropping 
   the same octets, passed at the first run after the generator of the test itself was fixed: a mandatory member of a nested grouped IE
   must be generated whatever the depth).
 
+## What reading the specification against the code found
+
+Oracles and fuzzers compare the library with other programs and with itself; they cannot find a rule that nobody wrote down. Reading clauses of TS 29.244 and TS 23.007 against `onwai-pfcp`
+and writing a failing test first found, among others (the CHANGELOG has the full list):
+
+* **Lenient decoding turned into data loss.** A malformed `Application ID's PFDs` IE was dropped as "absent", so a PFD Management Request with only that IE deleted every stored PFD and was answered with
+  success; a mandatory repeatable IE that was cut off (the only Create PDR) was dropped and the request delivered without it. Both are now refusals with Cause 68 or 69 (clauses 7.6.7, 7.6.8, 5.42).
+* **Rules in the stage 2 and the general clauses that no procedure text repeats:** the Recovery Time Stamp of a Session Establishment Request and the Source IP Address of a Heartbeat (TS 23.007
+  clause 19A), a graceful shutdown announced by the UP function (clause 5.8.2), the other SMFs of an SMF set (clause 5.22.2), matching a response on the UDP port (clause 6.4), no message priority in
+  a node related header (Figure 7.2.2.2-1), RESPS before a Session Set Modification (clause 7.4.7.1).
+* **Things a spec cannot say:** `Duration::MAX` as "never" panicked, a request whose association ended was dropped without a word, the response to a dropped future was lost, garbage datagrams filled the
+  event queue, the scope id of a link-local IPv6 peer was dropped, every datagram scanned the whole response cache.
+
+Each has a test that fails without the fix; none of them was found by scapy, Wireshark, the property tests or the fuzzers, which is why those are not the whole verification.
+
 ## Real traces
 
 There are **none yet**. No public PFCP capture could be found (the Wireshark sample captures page has none; the dissector's own test
