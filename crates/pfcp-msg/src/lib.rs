@@ -12,7 +12,7 @@
 //!   [`MsgError`] that names the offending IE (clause 7.6.6, 7.6.7). Encoding writes the IEs in the order of the specification's table.
 //! * [`Body`] is one value of any message type; [`MessageType`] and [`IeType`] name the numbers.
 //!
-//! **The message layer:** [`Message`] is a header and a [`Body`]; [`receive`] takes a UDP payload apart per clause 7.6 (version,
+//! **The message layer:** [`Message`] is a header and a [`Body`]; [`receive()`](fn@receive) takes a UDP payload apart per clause 7.6 (version,
 //! length, unknown/unexpected message, missing or malformed IEs, bundling) and returns one [`Received`] per message; [`BadRequest`] builds
 //! the error response; [`Message::encode_for`] refuses what an interface does not define; [`check_message_ies`] validates IEs against
 //! the per-interface tables.
