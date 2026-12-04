@@ -10,7 +10,7 @@ Local folder: `/home/sebastian/workspace/specs/TS_spec/` (not vendored here; see
 | TS 23.501, 23.502, 23.503 | `2350x-k30.docx` | present | 5GS stage 2: N4, SMF/UPF behaviour, PCC rules |
 | TS 29.274, 29.281 | `29274-k00.docx`, `29281-j20.docx` | present | F-TEID interface types, EBI, bearer QoS; GTP-U headers and extension headers |
 | TS 24.193 (ATSSS), 24.501 | `24193-k10.docx`, `24501-k10/` | present | ATSSS rule semantics behind the MAR/steering IEs |
-| TS 23.007 Restoration procedures | `23007-j20.docx` | downloaded 2026-12-03 | PFCP path failure, restart, restoration (29.244 §5.8, 5.10A) |
+| TS 23.007 Restoration procedures | `23007-j20.docx` | downloaded 2026-12-03 | PFCP path failure, restart, restoration (29.244 §5.8, 5.10A); clause 19A (Recovery Time Stamp in Heartbeat, Source IP Address behind a NAT, Session Establishment Request) is implemented in `onwai-pfcp` |
 | TS 23.527 5GS restoration | `23527-k00.docx` | downloaded 2026-12-03 | N4 path failure and UPF restart for 5GC |
 | TS 23.003 Numbering, addressing | `23003-k10.docx` | downloaded 2026-12-03 | FQDN node IDs, APN/DNN formats, MCC/MNC |
 | TS 38.415 PDU session UP protocol | `38415-j10.docx` | downloaded 2026-12-03 | QFI/RQI/PPI, PDU-set information |
