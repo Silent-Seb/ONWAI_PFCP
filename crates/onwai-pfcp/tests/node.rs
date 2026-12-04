@@ -1354,10 +1354,10 @@ fn durations_that_do_not_fit_an_instant_mean_never_and_do_not_panic() {
     assert!(cp.node.poll_timeout().is_some() || cp.node.associations().count() == 1);
 }
 
-/// A Session Establishment Request from the CP function at address 1, carrying that Recovery Time Stamp.
-fn establishment_with_rts(seq: u32, rts: u32) -> Vec<u8> {
+/// A Session Establishment Request from the CP function at address 1.
+fn establishment() -> onwai_pfcp::msg::SessionEstablishmentRequest {
     use onwai_pfcp::profile::{fivegs, rules};
-    let mut req = fivegs::pdu_session_establishment(&fivegs::PduSession {
+    fivegs::pdu_session_establishment(&fivegs::PduSession {
         smf_node_id: node_id(1),
         smf_f_seid: Fseid {
             seid: onwai_pfcp::msg::wire::Seid(0x1001),
@@ -1374,7 +1374,12 @@ fn establishment_with_rts(seq: u32, rts: u32) -> Vec<u8> {
         session_ambr_kbps: None,
         volume_threshold: None,
     })
-    .unwrap();
+    .unwrap()
+}
+
+/// [`establishment`] carrying that Recovery Time Stamp, as octets.
+fn establishment_with_rts(seq: u32, rts: u32) -> Vec<u8> {
+    let mut req = establishment();
     req.recovery_time_stamp = Some(RecoveryTimeStamp(NtpTimestamp(0xe000_0000 + rts)));
     Message::session(
         onwai_pfcp::msg::wire::Seid(0),
@@ -1478,5 +1483,42 @@ fn a_heartbeat_with_a_source_ip_address_ie_carries_the_stamp_of_that_address() {
         out.iter()
             .any(|o| matches!(o, Output::Send { to, .. } if *to == natted)),
         "{out:?}"
+    );
+}
+
+#[test]
+fn a_cp_function_sends_no_new_session_to_a_up_function_that_will_shut_down() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    let new_session = || {
+        SessionRequest::new(
+            onwai_pfcp::msg::wire::Seid(0),
+            Body::SessionEstablishmentRequest(establishment()),
+        )
+    };
+    // before the announcement a session can be established
+    assert!(
+        cp.node
+            .send_session_request(now, up.addr.ip(), new_session())
+            .is_ok()
+    );
+    cp.node.drain_output();
+    // the UP function announces a graceful release (SARR) with a grace period
+    up.node
+        .update_association(now, cp.addr.ip(), |r| {
+            r.pfcp_association_release_request = Some(
+                PfcpAssociationReleaseRequest::new().with(PfcpAssociationReleaseRequest::SARR),
+            );
+            r.graceful_release_period = Some(GracefulReleasePeriod(
+                onwai_pfcp::timer_from_duration(Duration::from_secs(600)),
+            ));
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    assert_eq!(
+        cp.node
+            .send_session_request(now, up.addr.ip(), new_session())
+            .unwrap_err(),
+        NodeError::PeerShuttingDown(up.addr.ip())
     );
 }

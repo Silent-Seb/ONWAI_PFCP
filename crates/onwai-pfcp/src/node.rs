@@ -268,6 +268,8 @@ pub enum NodeError {
     UnknownRequest(RequestId),
     /// The node is at [`Config::max_associations`] and the peer is not one it has an association with.
     AssociationLimit { max: usize },
+    /// The UP function announced that it will shut down gracefully (clause 5.8.2): a CP function does not establish new PFCP sessions on it.
+    PeerShuttingDown(IpAddr),
     /// The message is invalid for the interface or could not be encoded.
     Send(SendError),
     /// Not a session related request (the message type is given), which is what [`Node::send_session_request`] sends.
@@ -298,6 +300,12 @@ impl core::fmt::Display for NodeError {
             NodeError::AssociationLimit { max } => {
                 write!(f, "the limit of {max} PFCP associations is reached")
             }
+            NodeError::PeerShuttingDown(ip) => {
+                write!(
+                    f,
+                    "{ip} announced a graceful shutdown: no new PFCP sessions"
+                )
+            }
             NodeError::Send(e) => write!(f, "{e}"),
             NodeError::NotASessionRequest(t) => {
                 write!(f, "message type {t} is not a session related request")
@@ -325,6 +333,9 @@ struct Assoc {
     missed: u32,
     /// UP function: when it releases the association by itself, and why (the graceful release period or the URSS timer ran out).
     release_deadline: Option<(Instant, DownReason)>,
+    /// The peer said it will shut down gracefully (an Association Update Request with the SARR flag): a CP function sends it no new
+    /// PFCP session (clause 5.8.2).
+    peer_shutting_down: bool,
     /// CP function: what the UP function said about its load, and the throttle towards it.
     load: PeerLoad,
     /// UP function: the sequence numbers of the Load and Overload Control Information the peer was given last.
@@ -1398,6 +1409,7 @@ impl Node {
             next_hb: after(now, self.cfg.heartbeat.interval),
             missed: 0,
             release_deadline: None,
+            peer_shutting_down: false,
             load: PeerLoad::default(),
             sent_lci: None,
             sent_oci: None,
@@ -1572,6 +1584,12 @@ impl Node {
             return;
         }
         let a = &mut self.assocs[idx];
+        if r.pfcp_association_release_request
+            .as_ref()
+            .is_some_and(|f| f.contains(PfcpAssociationReleaseRequest::SARR))
+        {
+            a.peer_shutting_down = true;
+        }
         if r.up_function_features.is_some() {
             a.info.features.up = r.up_function_features.clone();
         }
@@ -1993,6 +2011,9 @@ impl Node {
         }
         let to = self.assocs[idx].info.peer;
         if self.cfg.role == Role::ControlPlane {
+            if t == 50 && self.assocs[idx].peer_shutting_down {
+                return Err(NodeError::PeerShuttingDown(to.ip()));
+            }
             let load = &mut self.assocs[idx].load;
             let reduction = load.reduction(now);
             if !load.admit(now, options.class) {

@@ -90,3 +90,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   deletes the association and answers Cause 72.
 - **Heartbeat behind a NAT device (TS 23.007 clause 19A):** a Heartbeat Request with a Source IP Address IE now has its Recovery Time Stamp compared with the one stored for that address instead of the
   datagram's source address (the response still goes to the datagram's source). The node does not send the IE itself.
+- **Graceful shutdown of a UP function (clause 5.8.2):** a CP function that got an Association Update Request with the SARR flag now refuses to send a Session Establishment Request to that UP function
+  (`NodeError::PeerShuttingDown`); the other session requests still go out. **Changed:** new `NodeError` variant.
