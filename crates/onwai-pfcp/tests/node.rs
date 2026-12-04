@@ -2203,3 +2203,57 @@ fn a_link_local_ipv6_peer_keeps_its_scope_id() {
     assert_eq!((on_cp.scope_id(), on_cp.port()), (7, 8805));
     assert_eq!((on_up.scope_id(), on_up.port()), (7, 8805));
 }
+
+#[test]
+fn a_malformed_mandatory_leaf_inside_a_mandatory_group_rejects_the_request_too() {
+    // the Precedence (type 29, 4 octets) of every Create PDR is cut to one octet: mandatory on N4, so the request is bad
+    let good = Message::session(
+        onwai_pfcp::msg::wire::Seid(0),
+        SeqNo::new(1).unwrap(),
+        Body::SessionEstablishmentRequest(establishment()),
+    )
+    .encode()
+    .unwrap();
+    let ies = onwai_pfcp::msg::wire::parse_ies(&good[16..]).unwrap();
+    let mut body = Vec::new();
+    for ie in &ies {
+        let mut data = ie.data.clone();
+        if ie.ie_type == 1 {
+            // rewrite the Create PDR: its inner IEs, with Precedence cut
+            let inner = onwai_pfcp::msg::wire::parse_ies(&ie.data).unwrap();
+            data.clear();
+            for i in inner {
+                let d: Vec<u8> = if i.ie_type == 29 {
+                    vec![0]
+                } else {
+                    i.data.clone()
+                };
+                data.extend_from_slice(&i.ie_type.to_be_bytes());
+                data.extend_from_slice(&(d.len() as u16).to_be_bytes());
+                data.extend_from_slice(&d);
+            }
+        }
+        body.extend_from_slice(&ie.ie_type.to_be_bytes());
+        body.extend_from_slice(&(data.len() as u16).to_be_bytes());
+        body.extend_from_slice(&data);
+    }
+    let mut bad = good[..16].to_vec();
+    bad[2..4].copy_from_slice(&((body.len() + 12) as u16).to_be_bytes());
+    bad.extend_from_slice(&body);
+    match onwai_pfcp::msg::receive(&bad, Interface::N4)
+        .into_iter()
+        .next()
+    {
+        Some(onwai_pfcp::msg::Received::BadRequest(b)) => {
+            assert_eq!(b.offending_ie, Some(29));
+        }
+        other => panic!("{other:?}"),
+    }
+    // on Sxa the Precedence does not exist: the same message is not a bad request there
+    assert!(!matches!(
+        onwai_pfcp::msg::receive(&bad, Interface::Sxa)
+            .into_iter()
+            .next(),
+        Some(onwai_pfcp::msg::Received::BadRequest(_))
+    ));
+}
