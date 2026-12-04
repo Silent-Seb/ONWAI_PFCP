@@ -38,6 +38,21 @@ scapy is GPL-2.0: it is run, its output (octets) is committed, no code is copied
 * No defect of this library was found by either oracle: all 26 messages of the simulated session and all 16 scapy messages pass.
   (Earlier layers did find things: `Bitmap` equality, in step 11; Precedence and QER not existing on Sxa.)
 
+## What a review with Wireshark on every IE found
+
+One valid value of each of the 284 leaf IE types, one per message, was shown to Wireshark 4.6.9 (a throwaway script, not part of the repository).
+Most of the 101 flagged samples were Wireshark having no decoder for the IE, or the random extension octets of the samples. Left over:
+
+* **PMF Address Information (230), MAC flag only**: we read no ports (the text says they come with an IP address), Wireshark reads both ports. Marked **verify**
+  in the IE documentation; a real trace decides.
+* **Link-Specific Multipath IP Address (229)** and **Reporting Thresholds (348)**: Wireshark decodes our octets to the values we expect for 229 and then calls the IE
+  malformed, and does not decode 348 (it labels two of its bits differently from the figure, which we follow). Not treated as ours.
+* Outer Header Creation with the "Low Layer SSM and C-TEID" bit and an address bit (a random combination): Wireshark expects the address, we follow the clause that
+  removes it. Also not a defect found.
+
+The same review fixed three things in the library: requests that wait for the application's answer are now forgotten after `response_cache_ttl` and when their
+association ends; `Snssai::new` refuses an SD above 24 bits instead of dropping its high bits; the PMF doubt above is documented.
+
 ## What fuzzing and property tests found
 
 * **A truncated message was judged differently from a complete one** (found by `node_datagrams` in its first minute): when the Length field
@@ -58,8 +73,8 @@ scapy is GPL-2.0: it is run, its output (octets) is committed, no code is copied
 There are **none yet**. No public PFCP capture could be found (the Wireshark sample captures page has none; the dissector's own test
 suite builds its traffic with scapy), so every oracle above is a *library* oracle, not a field one. Captures of 4G CUPS (Sxa/Sxb) and
 5G N4 from a lab are the missing piece, and especially for the points marked **verify** in the IE documentation (Redirect Information
-"Port" form, IP Address and Port Number Replacement flag octets, L2TP Proxy Authen ID width), which the specification leaves
-ambiguous and only a real implementation settles. To add one:
+"Port" form, IP Address and Port Number Replacement flag octets, L2TP Proxy Authen ID width, and whether PMF Address Information
+has its ports when only the MAC flag is set), which the specification leaves ambiguous and only a real implementation settles. To add one:
 
 ```text
 editcap -F pcap in.pcapng in.pcap                         # if it is pcapng

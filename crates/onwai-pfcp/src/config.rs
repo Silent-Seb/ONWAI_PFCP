@@ -68,7 +68,9 @@ pub struct Config {
     /// `(1 + n1) × t1` after the first transmission. Default 3.
     pub n1: u32,
     /// How long the response to a request is kept to answer retransmissions of that request again instead of processing them twice
-    /// (clause 6.4). Set it above `(1 + n1) × t1` of the peers. Default 30 s.
+    /// (clause 6.4). Set it above `(1 + n1) × t1` of the peers. It is also how long the application has to answer a request that an
+    /// event delivered with an id ([`crate::Node::respond`], [`crate::Node::respond_session`]): after that the request is forgotten, so a
+    /// request nobody answers does not stay in memory. Default 30 s.
     pub response_cache_ttl: Duration,
     /// The largest UDP payload of bundled messages (clause 6.5); bundles are split to fit. Default 1400 octets.
     pub max_bundle_len: usize,

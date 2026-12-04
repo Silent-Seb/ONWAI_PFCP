@@ -56,3 +56,7 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 15, housekeeping:** README rewritten to the state of the code (status, structure, usage) with code blocks that are excerpts of the examples and a checker
   (`tools/check_readme_examples.py`, CI step); `docs/architecture.md`; crate-level documentation without plan wording ("step N"); workspace metadata (repository,
   keywords, categories) and crate descriptions; CONTRIBUTING (documentation rules) and NOTICE (tools that were run, not included).
+- **Review fixes (after step 15):** a request that an `Event` delivered with a `RequestId` and that the application never answers is forgotten `response_cache_ttl` after it
+  arrived, and when its peer's association ends (it stayed in memory for good before); `respond` / `respond_session` then return `NodeError::UnknownRequest`.
+  **Changed:** `Snssai::new` returns a `Result` and refuses an SD above 24 bits (the high bits were dropped silently). PMF Address Information (MAC-only form) is marked
+  **verify**. README "Limits" says that the number of associations and cached responses is not capped.

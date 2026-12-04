@@ -252,7 +252,8 @@ pub enum NodeError {
     AlreadyPending(RequestKind),
     /// The role of this node may not send that message (clause 6.2).
     WrongRole(Role),
-    /// [`Node::respond`] with an id that is not waiting (answered already, or never issued).
+    /// [`Node::respond`] with an id that is not waiting: answered already, never issued, the peer's association ended meanwhile, or
+    /// [`Config::response_cache_ttl`] has passed since the request arrived (the peer has stopped retransmitting it by then).
     UnknownRequest(RequestId),
     /// The message is invalid for the interface or could not be encoded.
     Send(SendError),
@@ -333,6 +334,8 @@ struct Deferred {
     header: Header,
     /// The request, re-encoded, to tell a retransmission from a new request with the same sequence number.
     fingerprint: Option<Vec<u8>>,
+    /// After this the request is forgotten ([`Config::response_cache_ttl`] after it arrived): the peer has given up retransmitting it.
+    expires: Instant,
 }
 
 /// A response kept to answer retransmissions of its request (clause 6.4).
@@ -517,6 +520,7 @@ impl Node {
 
     fn prune_cache(&mut self, now: Instant) {
         self.cache.retain(|_, c| now < c.expires);
+        self.deferred.retain(|_, d| now < d.expires);
     }
 
     /// Is `header` a retransmission of a request we answered (answer it again) or are answering (drop it)? Then it was dealt with.
@@ -748,6 +752,8 @@ impl Node {
         let a = self.assocs.remove(idx);
         let ip = a.info.peer.ip();
         self.pending.retain(|p| p.ip != ip);
+        // requests of the peer that the application has not answered: nobody is waiting for the answer any more
+        self.deferred.retain(|_, d| d.from.ip() != ip);
         self.event(Event::AssociationDown {
             peer: a.info.peer,
             node_id: a.info.node_id,
@@ -946,7 +952,7 @@ impl Node {
         Ok(())
     }
 
-    fn defer(&mut self, from: SocketAddr, header: Header) -> RequestId {
+    fn defer(&mut self, now: Instant, from: SocketAddr, header: Header) -> RequestId {
         let id = RequestId(self.next_id);
         self.next_id += 1;
         let fingerprint = self.answering.as_ref().and_then(|a| a.fingerprint.clone());
@@ -956,6 +962,7 @@ impl Node {
                 from,
                 header,
                 fingerprint,
+                expires: now + self.cfg.response_cache_ttl,
             },
         );
         id
@@ -1151,7 +1158,7 @@ impl Node {
                         });
                     }
                     Body::NodeReportRequest(r) => {
-                        let id = self.defer(from, header);
+                        let id = self.defer(now, from, header);
                         self.event(Event::NodeReport {
                             id,
                             peer,
@@ -1159,7 +1166,7 @@ impl Node {
                         });
                     }
                     Body::SessionSetDeletionRequest(r) => {
-                        let id = self.defer(from, header);
+                        let id = self.defer(now, from, header);
                         self.event(Event::SessionSetDeletion {
                             id,
                             peer,
@@ -1167,7 +1174,7 @@ impl Node {
                         });
                     }
                     Body::SessionSetModificationRequest(r) => {
-                        let id = self.defer(from, header);
+                        let id = self.defer(now, from, header);
                         self.event(Event::SessionSetModification {
                             id,
                             peer,
@@ -1177,7 +1184,7 @@ impl Node {
                     _ if is_session_related(t) => {
                         self.scan_load(now, idx, &d.message.body);
                         if is_request(t) {
-                            let id = self.defer(from, header);
+                            let id = self.defer(now, from, header);
                             self.event(Event::Session {
                                 id: Some(id),
                                 peer,

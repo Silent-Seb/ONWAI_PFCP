@@ -908,3 +908,66 @@ fn damaged_datagrams_never_break_a_node() {
         let _ = node.poll_timeout();
     }
 }
+
+/// A Node Report Request from the UP function, delivered to the CP function with an id; nothing is answered yet.
+fn open_node_report(now: Instant) -> (Peer, Peer, RequestId) {
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    up.take();
+    let report =
+        NodeReportRequest::new(node_id(2), NodeReportType::new().with(NodeReportType::UPFR));
+    up.node.send_node_report(now, cp.addr.ip(), report).unwrap();
+    settle(now, &mut cp, &mut up);
+    let id = find(&cp.take(), |e| match e {
+        Event::NodeReport { id, .. } => Some(*id),
+        _ => None,
+    })
+    .expect("the report is delivered");
+    (cp, up, id)
+}
+
+#[test]
+fn a_request_nobody_answers_is_forgotten_after_the_response_cache_ttl() {
+    let now = Instant::now();
+    let (mut cp, mut up, id) = open_node_report(now);
+    let ttl = cp.node.config().response_cache_ttl;
+    // still answerable shortly before the time is up
+    cp.node.handle_timeout(now + ttl - Duration::from_secs(1));
+    assert!(cp.node.respond(id, Cause::REQUEST_ACCEPTED).is_ok());
+    settle(now, &mut cp, &mut up);
+
+    // another one, never answered: gone after the ttl, and answering it is an error, not a late answer
+    let (mut cp, _up, id) = open_node_report(now);
+    cp.node.handle_timeout(now + ttl + Duration::from_secs(1));
+    assert_eq!(
+        cp.node.respond(id, Cause::REQUEST_ACCEPTED).unwrap_err(),
+        NodeError::UnknownRequest(id)
+    );
+    // (the heartbeat that fell due meanwhile is the only thing sent; no Node Report Response, message type 13)
+    assert!(
+        !cp.node
+            .drain_output()
+            .iter()
+            .any(|o| matches!(o, Output::Send { data, .. } if data[1] == 13)),
+        "a forgotten request is not answered"
+    );
+}
+
+#[test]
+fn requests_waiting_for_an_answer_end_with_the_association_of_their_peer() {
+    let now = Instant::now();
+    let (mut cp, mut up, id) = open_node_report(now);
+    cp.node.release_association(now, up.addr.ip()).unwrap();
+    settle(now, &mut cp, &mut up);
+    assert!(
+        cp.take()
+            .iter()
+            .any(|e| matches!(e, Event::AssociationDown { .. }))
+    );
+    assert_eq!(
+        cp.node.respond(id, Cause::REQUEST_ACCEPTED).unwrap_err(),
+        NodeError::UnknownRequest(id)
+    );
+    // nothing goes out to a peer that has no association with us any more
+    assert!(cp.node.drain_output().is_empty());
+}

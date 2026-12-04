@@ -22,7 +22,8 @@
 //!   same octets, at most N1 ([`Config::n1`]) times; then it fails with [`Event::RequestFailed`] (or `AssociationSetupFailed(TimedOut)`).
 //!   A Heartbeat Request is one of these: it counts as missed when its retransmissions are used up.
 //! * **Duplicate requests**: a request that arrives again is not processed again; the response we sent is sent again ([`Event::DuplicateRequest`])
-//!   for [`Config::response_cache_ttl`], and a retransmission of a request the application has not answered yet is dropped. A request with
+//!   for [`Config::response_cache_ttl`], and a retransmission of a request the application has not answered yet is dropped (the application
+//!   has [`Config::response_cache_ttl`] to answer, and a request of a peer whose association ends is forgotten at once). A request with
 //!   the same sequence number but other content is a new request (a peer that restarted counts again).
 //! * **Session requests** ([`Node::send_session_request`]) with the message priority of the header, and **bundling** (6.5) of several of them
 //!   in one UDP payload when both sides announced BUNDL ([`Node::send_session_requests`]).

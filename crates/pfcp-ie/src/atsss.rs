@@ -360,6 +360,12 @@ impl Ie for LinkSpecificMultipathIpAddress {
 
 /// PMF Address Information (clause 8.2.159): the Performance Measurement Function's address. Flags: V4 bit 1, V6 bit 2, MAC bit 3. With
 /// V4 or V6 there is one address of each present family and two ports (3GPP and non-3GPP access); with MAC, two MAC addresses.
+///
+/// **verify:** the figure draws the two port fields before the MAC addresses, and the text says the ports come "together with" the IPv4
+/// or IPv6 address (and are "for IP PDU session"). Here the ports are therefore present only with V4 or V6, and a MAC-only value is the
+/// flag octet and the two MAC addresses (13 octets). Wireshark 4.6.9 reads the ports even when only MAC is set, so the two disagree;
+/// only a trace of a real implementation settles it. A peer that sends the ports in the MAC-only form would be misread here (its ports
+/// taken for the first octets of the first MAC address); the extension octets at the end are tolerated, so no error would show it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct PmfAddressInformation {
     pub ipv4: Option<Ipv4Addr>,

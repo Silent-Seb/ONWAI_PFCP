@@ -922,11 +922,25 @@ fn rat_type_slice_and_nf() {
     );
     rt(
         "01 01 00 04 01 01 02 03",
-        SnssaiIe(Snssai::new(1, Some(0x010203))),
+        SnssaiIe(Snssai::new(1, Some(0x010203)).unwrap()),
     );
-    rt("01 52 00 04 02 ff ff ff", HplmnSnssai(Snssai::new(2, None)));
-    assert_eq!(Snssai::new(1, Some(0x010203)).sd_value(), Some(0x010203));
-    assert_eq!(Snssai::new(2, None).sd_value(), None);
+    rt(
+        "01 52 00 04 02 ff ff ff",
+        HplmnSnssai(Snssai::new(2, None).unwrap()),
+    );
+    assert_eq!(
+        Snssai::new(1, Some(0x010203)).unwrap().sd_value(),
+        Some(0x010203)
+    );
+    assert_eq!(Snssai::new(2, None).unwrap().sd_value(), None);
+    // an SD that does not fit 24 bits is an error, not a silently shortened value; 0xFFFFFF is "no SD"
+    assert!(Snssai::new(1, Some(0x0100_0000)).is_err());
+    assert!(Snssai::new(1, Some(u32::MAX)).is_err());
+    assert_eq!(Snssai::new(1, Some(0xff_ffff)).unwrap().sd_value(), None);
+    assert_eq!(
+        Snssai::new(1, Some(0xff_ffff)).unwrap(),
+        Snssai::new(1, None).unwrap()
+    );
     let id = NfInstanceId(*b"0123456789abcdef");
     rt(
         "00 fd 00 10 30 31 32 33 34 35 36 37 38 39 61 62 63 64 65 66",

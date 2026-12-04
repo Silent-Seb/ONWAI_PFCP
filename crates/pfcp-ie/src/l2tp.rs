@@ -319,17 +319,25 @@ pub struct Snssai {
 impl Snssai {
     pub const NO_SD: [u8; 3] = [0xff, 0xff, 0xff];
 
-    pub fn new(sst: u8, sd: Option<u32>) -> Self {
-        match sd {
-            Some(v) => Snssai {
-                sst,
-                sd: [(v >> 16) as u8, (v >> 8) as u8, v as u8],
-            },
+    /// An S-NSSAI with `sst` and, if given, the 24-bit `sd`. An `sd` above `0xFFFFFF` does not fit the three octets and is refused
+    /// (it used to lose its high bits silently); `Some(0xFFFFFF)` is the "no SD" value of TS 23.003 and reads back as `None`.
+    pub fn new(sst: u8, sd: Option<u32>) -> Result<Self, IeError> {
+        Ok(match sd {
+            Some(v) => {
+                let [high, a, b, c] = v.to_be_bytes();
+                if high != 0 {
+                    return Err(IeError::invalid(
+                        "S-NSSAI",
+                        "the SD has 24 bits; a larger value does not fit",
+                    ));
+                }
+                Snssai { sst, sd: [a, b, c] }
+            }
             None => Snssai {
                 sst,
                 sd: Self::NO_SD,
             },
-        }
+        })
     }
 
     /// The SD as a number, `None` if it is the "no SD" value.

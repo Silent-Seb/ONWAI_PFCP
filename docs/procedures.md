@@ -51,6 +51,10 @@ the peers) under (peer address and port, sequence number, request type). The sam
 (`answered: false`). The kept request is compared with the new one: a *different* request with the same sequence number (a peer that restarted
 and counts from 1 again) is processed. The cache is pruned whenever the node is called; it adds no timer to `poll_timeout`.
 
+**Requests the application owes an answer to.** A request delivered with a `RequestId` (Node Report, Session Set Deletion/Modification, session requests) is kept
+until the application answers it, for at most `response_cache_ttl` after it arrived (the peer has stopped retransmitting by then) and not beyond the end of the
+peer's association. `respond` / `respond_session` after that return `NodeError::UnknownRequest`. Without this a request that nobody answers would stay in memory.
+
 **Session requests, priority, bundling.** `Node::send_session_request(now, peer, SessionRequest::new(seid, body).priority(p).class(c))` sends a
 Session Establishment, Modification or Deletion Request (CP role) or a Session Report Request (UP role) through the same queue. `priority` sets
 the MP flag and the message priority of the header (clause 7.2.2.4.1); a response copies the priority of its request (clause 6.2.4.5.2). Several

@@ -242,7 +242,7 @@ pub async fn run_cp(
                     dnn: "internet",
                     pdn_type: PdnType::IPV4,
                     ue_ip: rules::ue_ipv4_choose(),
-                    s_nssai: Some(Snssai::new(1, Some(0x010203))),
+                    s_nssai: Some(Snssai::new(1, Some(0x010203)).expect("a valid S-NSSAI")),
                     qfi: 9,
                     n3_local: rules::choose_teid(true, false),
                     gnb: None,
