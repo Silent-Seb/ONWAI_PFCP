@@ -12,6 +12,8 @@ pub enum Error {
     VersionNotSupported,
     /// The peer answered, but the response could not be used or is a rejection that lacks IEs (clause 7.2.3.2): `Cause` says why.
     Unusable(Cause),
+    /// The association with the peer ended (path failure, restart of the peer, release) before the response came.
+    AssociationEnded,
     /// An Association Setup Request was answered with a rejecting Cause.
     Rejected(Cause),
     /// The endpoint has been shut down.
@@ -27,6 +29,7 @@ impl core::fmt::Display for Error {
             Error::TimedOut => write!(f, "no response from the peer (retransmissions used up)"),
             Error::VersionNotSupported => write!(f, "the peer does not support this PFCP version"),
             Error::Unusable(c) => write!(f, "unusable response ({c:?})"),
+            Error::AssociationEnded => write!(f, "the association with the peer ended meanwhile"),
             Error::Rejected(c) => write!(f, "rejected ({c:?})"),
             Error::Closed => write!(f, "the endpoint is closed"),
             Error::Io(e) => write!(f, "{e}"),

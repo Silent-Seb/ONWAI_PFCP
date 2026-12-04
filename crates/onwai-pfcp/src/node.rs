@@ -101,6 +101,9 @@ pub enum Failure {
     VersionNotSupported,
     /// The response was unusable (clauses 7.6.3, 7.6.6, 7.6.7); `Cause` is what its defect amounts to.
     Unusable(Cause),
+    /// The association with the peer ended (path failure, restart of the peer, release) while the request was waiting for its
+    /// response, which cannot be expected any more.
+    AssociationEnded,
 }
 
 /// Something the application should know or do.
@@ -402,6 +405,21 @@ impl core::fmt::Debug for Node {
     }
 }
 
+/// The message type of the response to a request of this kind (clause 7.3, the type after the request's).
+fn response_type(kind: RequestKind) -> u8 {
+    match kind {
+        RequestKind::Heartbeat => 2,
+        RequestKind::AssociationSetup => 6,
+        RequestKind::AssociationUpdate => 8,
+        RequestKind::AssociationRelease => 10,
+        RequestKind::NodeReport => 13,
+        RequestKind::PfdManagement => 4,
+        RequestKind::SessionSetDeletion => 15,
+        RequestKind::SessionSetModification => 17,
+        RequestKind::Session(t) => t.saturating_add(1),
+    }
+}
+
 fn timer_duration(t: pfcp_msg::ie::TimerValue) -> Option<Duration> {
     match t.state() {
         TimerState::Running(d) => Some(d),
@@ -599,6 +617,15 @@ impl Node {
         false
     }
 
+    /// The request that a response of type `t` with sequence number `seq` from `ip` answers: the sequence number alone is not enough,
+    /// the response must also be the one of that request's type (clause 7.6.5: a response that does not fit is dropped). A Version
+    /// Not Supported Response (type 11) answers any request.
+    fn pending_for(&self, ip: IpAddr, seq: SeqNo, t: u8) -> Option<usize> {
+        self.pending
+            .iter()
+            .position(|p| p.ip == ip && p.seq == seq && (t == 11 || t == response_type(p.kind)))
+    }
+
     fn heartbeat_pending(&self, ip: IpAddr) -> bool {
         self.pending
             .iter()
@@ -783,7 +810,12 @@ impl Node {
     fn remove_assoc(&mut self, idx: usize, reason: DownReason) {
         let a = self.assocs.remove(idx);
         let ip = a.info.peer.ip();
-        self.pending.retain(|p| p.ip != ip);
+        // requests that wait for the peer's response get none now. A Heartbeat belongs to the association; an Association Setup does
+        // not (it is how an association is made again), so it stays.
+        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
+            .into_iter()
+            .partition(|p| p.ip == ip && p.kind != RequestKind::AssociationSetup);
+        self.pending = kept;
         // requests of the peer that the application has not answered: nobody is waiting for the answer any more
         self.deferred.retain(|_, d| d.from.ip() != ip);
         self.event(Event::AssociationDown {
@@ -791,6 +823,17 @@ impl Node {
             node_id: a.info.node_id,
             reason,
         });
+        for p in gone
+            .into_iter()
+            .filter(|p| p.kind != RequestKind::Heartbeat)
+        {
+            self.event(Event::RequestFailed {
+                seq: p.seq,
+                peer: p.to,
+                kind: p.kind,
+                failure: Failure::AssociationEnded,
+            });
+        }
     }
 
     // ---- application commands ----
@@ -1030,13 +1073,18 @@ impl Node {
                 Received::BadRequest(b) => self.on_bad_request(from, b),
                 Received::BadResponse(b) => {
                     let cause = b.cause;
-                    self.fail_pending(from, b.header.seq, |kind| match kind {
-                        RequestKind::AssociationSetup => (
-                            Some(SetupFailure::Unusable(cause)),
-                            Failure::Unusable(cause),
-                        ),
-                        _ => (None, Failure::Unusable(cause)),
-                    });
+                    self.fail_pending(
+                        from,
+                        b.header.seq,
+                        b.header.message_type,
+                        |kind| match kind {
+                            RequestKind::AssociationSetup => (
+                                Some(SetupFailure::Unusable(cause)),
+                                Failure::Unusable(cause),
+                            ),
+                            _ => (None, Failure::Unusable(cause)),
+                        },
+                    );
                 }
                 Received::RejectedResponse(r) => self.on_rejected_response(from, r),
                 Received::VersionNotSupported { seq, .. } => {
@@ -1073,14 +1121,11 @@ impl Node {
         &mut self,
         from: SocketAddr,
         seq: SeqNo,
+        t: u8,
         f: impl Fn(RequestKind) -> (Option<SetupFailure>, Failure),
     ) {
         // a heartbeat response that cannot be used is a miss, which the timer counts
-        let Some(i) = self
-            .pending
-            .iter()
-            .position(|p| p.ip == from.ip() && p.seq == seq)
-        else {
+        let Some(i) = self.pending_for(from.ip(), seq, t) else {
             return;
         };
         let p = self.pending.remove(i);
@@ -1100,11 +1145,7 @@ impl Node {
     }
 
     fn on_rejected_response(&mut self, from: SocketAddr, r: pfcp_msg::RejectedResponse) {
-        let Some(i) = self
-            .pending
-            .iter()
-            .position(|p| p.ip == from.ip() && p.seq == r.header.seq)
-        else {
+        let Some(i) = self.pending_for(from.ip(), r.header.seq, r.header.message_type) else {
             self.event(Event::Discarded {
                 from,
                 why: Dropped::UnexpectedResponse(r.header.message_type),
@@ -1540,11 +1581,7 @@ impl Node {
 
     fn on_response(&mut self, now: Instant, from: SocketAddr, d: Delivered) {
         let seq = d.message.header.seq;
-        let Some(i) = self
-            .pending
-            .iter()
-            .position(|p| p.ip == from.ip() && p.seq == seq)
-        else {
+        let Some(i) = self.pending_for(from.ip(), seq, d.message.message_type()) else {
             self.event(Event::Discarded {
                 from,
                 why: Dropped::UnexpectedResponse(d.message.message_type()),

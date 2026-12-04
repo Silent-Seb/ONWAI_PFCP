@@ -1224,3 +1224,103 @@ fn the_up_function_releases_by_itself_when_the_urss_timer_runs_out() {
     up.node.handle_timeout(now + Duration::from_secs(3600));
     assert!(up.node.association(cp.addr.ip()).is_some());
 }
+
+#[test]
+fn requests_waiting_for_a_response_fail_when_the_association_of_their_peer_ends() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    // a PFD Management Request whose response is lost, then the UP function turns out to have restarted
+    cp.node
+        .provision_pfds(now, up.addr.ip(), Vec::new())
+        .unwrap();
+    pump(now, &mut cp, &mut up, false, true);
+    cp.take();
+    cp.node.handle_datagram(now, up.addr, &heartbeat_from(1, 1));
+    cp.node.handle_datagram(now, up.addr, &heartbeat_from(2, 2));
+    let events: Vec<Event> = cp
+        .node
+        .drain_output()
+        .into_iter()
+        .filter_map(|o| match o {
+            Output::Event(e) => Some(e),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            Event::RequestFailed {
+                kind: RequestKind::PfdManagement,
+                failure: Failure::AssociationEnded,
+                ..
+            }
+        )),
+        "{events:?}"
+    );
+    // and it is not retransmitted to a peer that has no association with us any more
+    cp.node.handle_timeout(now + Duration::from_secs(60));
+    assert!(
+        !cp.node
+            .drain_output()
+            .iter()
+            .any(|o| matches!(o, Output::Send { data, .. } if data[1] == 3))
+    );
+}
+
+#[test]
+fn a_response_of_the_wrong_type_does_not_answer_a_request() {
+    let now = Instant::now();
+    let (mut cp, up) = pair(now);
+    cp.take();
+    let seq = cp
+        .node
+        .provision_pfds(now, up.addr.ip(), Vec::new())
+        .unwrap();
+    cp.node.drain_output();
+    // same peer, same sequence number, but the response of another request type
+    let wrong = Message::node(
+        seq,
+        Body::AssociationUpdateResponse(onwai_pfcp::msg::AssociationUpdateResponse::new(
+            node_id(2),
+            Cause::REQUEST_ACCEPTED,
+        )),
+    )
+    .encode()
+    .unwrap();
+    cp.node.handle_datagram(now, up.addr, &wrong);
+    let out = cp.node.drain_output();
+    assert!(
+        out.iter().any(|o| matches!(
+            o,
+            Output::Event(Event::Discarded {
+                why: Dropped::UnexpectedResponse(8),
+                ..
+            })
+        )),
+        "{out:?}"
+    );
+    assert!(
+        !out.iter()
+            .any(|o| matches!(o, Output::Event(Event::Response { .. }))),
+        "{out:?}"
+    );
+    // the right one still does
+    let right = Message::node(
+        seq,
+        Body::PfdManagementResponse({
+            let mut r = onwai_pfcp::msg::PfdManagementResponse::new();
+            r.cause = Some(Cause::REQUEST_ACCEPTED);
+            r
+        }),
+    )
+    .encode()
+    .unwrap();
+    cp.node.handle_datagram(now, up.addr, &right);
+    assert!(cp.node.drain_output().iter().any(|o| matches!(
+        o,
+        Output::Event(Event::Response {
+            kind: RequestKind::PfdManagement,
+            ..
+        })
+    )));
+}

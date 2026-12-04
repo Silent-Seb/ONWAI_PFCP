@@ -74,3 +74,8 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   it sent URSS. **Changed:** new `DownReason::UrssTimerExpired`, new `Config::urss_release_timer`.
 - **Fixed (`onwai-pfcp-udp`), dropped futures:** when the future of a request (`setup_association`, `update_association`, `send_session_request`, ...) was dropped before the answer came,
   the answer was thrown away although the node had processed it (an association that came up was never reported). It now reaches `Endpoint::next_event`, and waiters of dropped futures are forgotten.
+- **Fixed (`onwai-pfcp`), requests of an association that ends:** the requests still waiting for a response when the association with their peer ended (path failure, restart of the peer,
+  release, URSS or grace timer) were dropped without a word, so a future waiting for one never ended. Each now ends with `Event::RequestFailed { failure: Failure::AssociationEnded }`
+  (`Error::AssociationEnded` in `onwai-pfcp-udp`); an Association Setup under way is kept, it is how the association is made again. A response is also matched to its request by message
+  type, not only by peer and sequence number: a response of another type is `Dropped::UnexpectedResponse` and the request keeps waiting (clause 7.6.5). **Changed:** new `Failure` variant and
+  new `Error` variant (matches need an arm).

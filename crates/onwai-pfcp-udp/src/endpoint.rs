@@ -201,6 +201,7 @@ impl Driver {
                     Failure::TimedOut => Error::TimedOut,
                     Failure::VersionNotSupported => Error::VersionNotSupported,
                     Failure::Unusable(c) => Error::Unusable(*c),
+                    Failure::AssociationEnded => Error::AssociationEnded,
                 }),
             ),
             _ => {
