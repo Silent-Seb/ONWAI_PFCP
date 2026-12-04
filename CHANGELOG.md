@@ -136,3 +136,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **UE IP address usage reporting (clause 5.21.3.2):** a CP function with the UIAUR feature keeps the UE IP Address Usage Information that a UP function sends in an Association Update Request or Response: the latest report per
   network instance, pool and S-NSSAI, one with a smaller or equal sequence number than the stored one is ignored, and a report is forgotten when its validity timer runs out (`Event::UeIpUsageUpdated` / `UeIpUsageExpired`,
   `Node::ue_ip_usage`, `onwai_pfcp::UeIpUsage`). Before, the application got the raw request and had to do the collation itself.
+- **The setup message of the peer is kept (`AssociationInfo::setup`):** what a UP function says in its Association Setup Request or Response besides its features (UPF Instance ID, UE IP address pool information, operator
+  configurable UPF capabilities, packet inspection capabilities, STAMP/TWAMP settings) reached the application nowhere when the CP function was the one that set the association up (`AssociationUp` carries the features only).
+  **Changed:** new `AssociationInfo` field and `onwai_pfcp::SetupMessage`.

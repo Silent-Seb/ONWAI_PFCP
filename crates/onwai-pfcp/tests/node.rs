@@ -2352,3 +2352,35 @@ fn ue_ip_address_usage_is_ignored_without_the_feature() {
     settle(now, &mut cp, &mut up);
     assert!(cp.node.ue_ip_usage(up.addr.ip()).is_empty());
 }
+
+#[test]
+fn the_setup_message_of_the_peer_is_kept_with_the_association() {
+    use onwai_pfcp::SetupMessage;
+    let now = Instant::now();
+    let instance = NfInstanceId([7; 16]);
+    // the CP function sets up: the UP function's Response (with its UPF Instance ID) is kept on the CP side, the CP function's Request on the UP side
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| {
+        c.upf_instance_id = Some(instance)
+    });
+    setup_from(now, &mut cp, &mut up);
+    let Some(SetupMessage::Response(r)) = &cp.node.association(up.addr.ip()).unwrap().setup else {
+        panic!("the response is kept")
+    };
+    assert_eq!(r.upf_instance_id, Some(instance));
+    let Some(SetupMessage::Request(r)) = &up.node.association(cp.addr.ip()).unwrap().setup else {
+        panic!("the request is kept")
+    };
+    assert_eq!(r.node_id, node_id(1));
+    // the UP function sets up: its Request holds the UPF Instance ID on the CP side
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| {
+        c.upf_instance_id = Some(instance)
+    });
+    up.node.setup_association(now, cp.addr).unwrap();
+    settle(now, &mut cp, &mut up);
+    let Some(SetupMessage::Request(r)) = &cp.node.association(up.addr.ip()).unwrap().setup else {
+        panic!("the request is kept")
+    };
+    assert_eq!(r.upf_instance_id, Some(instance));
+}

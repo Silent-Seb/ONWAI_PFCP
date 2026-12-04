@@ -70,6 +70,15 @@ pub struct UeIpUsage {
     pub valid_until: Instant,
 }
 
+/// The Association Setup message of the peer that made the association, as received: the Request of a peer that set it up, the Response
+/// of a peer that we set it up with. It holds what the features do not say: the UPF Instance ID, the UE IP address pool information, the
+/// operator configurable UPF capabilities, the packet inspection capabilities, the STAMP / TWAMP settings, ...
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SetupMessage {
+    Request(Box<AssociationSetupRequest>),
+    Response(Box<AssociationSetupResponse>),
+}
+
 /// What the node knows about an established association.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -89,6 +98,10 @@ pub struct AssociationInfo {
     /// The other SMFs or PFCP entities of the peer's SMF set that the peer named (Alternative SMF IP Address IEs, clauses 5.22.2 and
     /// 5.22.3), with the PPE flag as sent. The requests of those addresses are taken as coming from this association.
     pub alternative_smf_ips: Vec<AlternativeSmfIpAddress>,
+    /// The peer's Association Setup Request or Response that made the association (what is not in `features`: UPF Instance ID, UE IP
+    /// address pools, operator configurable UPF capabilities, packet inspection capabilities, ...). Association Update Requests are
+    /// delivered by [`Event::AssociationUpdated`] and are not merged into it.
+    pub setup: Option<SetupMessage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1612,6 +1625,7 @@ impl Node {
                 established_at: now,
                 smf_set_id: None,
                 alternative_smf_ips: Vec::new(),
+                setup: None,
             },
             aliases,
             alternatives: Vec::new(),
@@ -1756,6 +1770,9 @@ impl Node {
             r.smf_set_id.as_ref(),
             &r.alternative_smf_ip_address,
         );
+        if let Some(i) = self.assoc_idx(from.ip()) {
+            self.assocs[i].info.setup = Some(SetupMessage::Request(Box::new(r.clone())));
+        }
         let retention = r.pfcp_session_retention_information.is_some();
         let mut resp = AssociationSetupResponse::new(
             self.cfg.node_id.clone(),
@@ -2086,6 +2103,9 @@ impl Node {
                     r.smf_set_id.as_ref(),
                     &r.alternative_smf_ip_address,
                 );
+                if let Some(i) = self.assoc_idx(p.to.ip()) {
+                    self.assocs[i].info.setup = Some(SetupMessage::Response(Box::new(r.clone())));
+                }
                 let retained = r
                     .pfcpasrsp_flags
                     .as_ref()
