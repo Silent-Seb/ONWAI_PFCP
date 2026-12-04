@@ -98,3 +98,54 @@ fn check_fields(
         }
     }
 }
+
+/// A mandatory IE that is there but cannot be decoded is not "absent": the request has to be rejected (clauses 7.6.7, 7.6.8: "Invalid
+/// length" or "Mandatory IE incorrect" with the type of the IE). `findings` are what the lenient decoder noted. Only IEs that are
+/// mandatory all the way down from the message count: an IE inside an optional or conditional grouped IE is optional or conditional for the
+/// receiver (clause 7.2.3.2), and a malformed one of those is treated as absent.
+pub(crate) fn mandatory_failure(
+    message_type: u8,
+    findings: &[Finding],
+    i: Interface,
+) -> Option<(Cause, u16)> {
+    let (name, fields) = message_fields(message_type)?;
+    // the grouped IEs reached through mandatory members only, with their fields
+    let mut chain: Vec<(&'static str, &'static [FieldSpec])> = vec![(name, fields)];
+    let mut at = 0;
+    while at < chain.len() {
+        let fields = chain[at].1;
+        at += 1;
+        for f in fields {
+            if f.grouped
+                && f.presence == Presence::Mandatory
+                && f.applies_everywhere(i)
+                && let Some((n, inner)) = group_fields(f.ie_type)
+                && !chain.iter().any(|(c, _)| *c == n)
+            {
+                chain.push((n, inner));
+            }
+        }
+    }
+    for finding in findings {
+        let FindingKind::Malformed(e) = &finding.kind else {
+            continue;
+        };
+        let Some((_, fields)) = chain.iter().find(|(n, _)| *n == finding.parent) else {
+            continue;
+        };
+        let mandatory = fields.iter().any(|f| {
+            f.ie_type == finding.ie_type
+                && f.presence == Presence::Mandatory
+                && f.applies_everywhere(i)
+        });
+        if mandatory {
+            let cause = if e.is_length_error() {
+                Cause::INVALID_LENGTH
+            } else {
+                Cause::MANDATORY_IE_INCORRECT
+            };
+            return Some((cause, finding.ie_type));
+        }
+    }
+    None
+}

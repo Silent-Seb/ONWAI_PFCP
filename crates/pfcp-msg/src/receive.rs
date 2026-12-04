@@ -4,7 +4,7 @@ use pfcp_ie::{Cause, Ie};
 use pfcp_wire::{Datagram, Frame, Header, RawIe, SeqNo, WireError, parse_ies};
 
 use crate::message::{is_request, is_session_related};
-use crate::validate::check_message_ies;
+use crate::validate::{check_message_ies, mandatory_failure};
 use crate::{BadRequest, Body, Ctx, Finding, Interface, Message, MessageType, MsgErrorKind};
 
 /// Something about a message that did not stop it from being used.
@@ -144,6 +144,10 @@ fn frame(
     }
     let mut ctx = Ctx::new();
     match Body::decode(t, &ies, &mut ctx) {
+        Ok(_) if !rejection && mandatory_failure(t, &ctx.findings, interface).is_some() => {
+            let (cause, ie) = mandatory_failure(t, &ctx.findings, interface).expect("checked");
+            bad(h, cause, Some(ie))
+        }
         Ok(body) => {
             let mut findings = check.findings;
             findings.extend(ctx.findings);

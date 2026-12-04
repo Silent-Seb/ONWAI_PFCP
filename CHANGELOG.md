@@ -109,3 +109,9 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **More limits (ours):** `Config::max_pfd_applications` (default 10 000: a PFD Management Request beyond it is answered with Cause 75 and changes nothing) and `Config::max_deferred_requests` (default 10 000: one more
   request that waits for the application is answered with Cause 75, `Dropped::Busy`). A response is also kept at least `(1 + n1) × t1` of our own whatever `response_cache_ttl` says, so a short setting cannot make
   a retransmission of ours be processed twice. **Changed:** new `Config` fields, new `Dropped` variant.
+- **Fixed (`pfcp-msg`, `onwai-pfcp`), malformed mandatory IEs:** a mandatory IE (mandatory all the way from the message) that was there but could not be decoded was dropped as if absent when it was a repeatable one
+  (a Session Establishment Request whose only Create PDR is cut off was delivered with no PDR). `receive` now rejects such a message with Cause 68 or 69 and the IE type (clauses 7.6.7, 7.6.8). An IE inside an optional
+  or conditional grouped IE stays "absent", as clause 7.2.3.2 makes it optional or conditional for the receiver.
+- **Fixed (`onwai-pfcp`), PFD Management:** an Application ID's PFDs IE that could not be decoded was taken as absent, so a request with only that IE deleted **every** stored PFD and was answered with success; one whose PFD
+  context lost its PFD Contents was stored empty. Such an application is now a failure: the request is refused as a whole (Cause 68/69 with Offending IE 58) or, if the CP and UP functions both announced
+  **PAPFD**, the other applications are stored and the response is "Request partially accepted" with a PFD Partial Failure Information per failed application (clause 5.42; it was not implemented).

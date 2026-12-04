@@ -1901,3 +1901,218 @@ fn a_response_is_kept_at_least_as_long_as_our_own_retransmissions_last() {
     cp.node.handle_timeout(now + Duration::from_secs(10));
     assert!(cp.node.respond(id, Cause::REQUEST_ACCEPTED).is_ok());
 }
+
+/// A PFD Management Request (node message, `seq`) whose IEs are `ies`, each (type, content).
+fn pfd_request_with(seq: u32, ies: &[(u16, &[u8])]) -> Vec<u8> {
+    let mut body = Vec::new();
+    for (t, c) in ies {
+        body.extend_from_slice(&t.to_be_bytes());
+        body.extend_from_slice(&(c.len() as u16).to_be_bytes());
+        body.extend_from_slice(c);
+    }
+    let mut m = vec![0x20, 3];
+    m.extend_from_slice(&((body.len() + 4) as u16).to_be_bytes());
+    m.extend_from_slice(&seq.to_be_bytes()[1..]);
+    m.push(0);
+    m.extend_from_slice(&body);
+    m
+}
+
+#[test]
+fn a_malformed_application_ids_pfds_ie_is_not_taken_for_an_empty_request_that_deletes_every_pfd() {
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    let app = {
+        let mut a = ApplicationIdPfds::new();
+        a.application_id = Some(ApplicationId(b"keep".to_vec()));
+        let mut ctx = PfdContext::new();
+        ctx.pfd_contents.push(PfdContents {
+            url: Some(b"http://a".to_vec()),
+            ..Default::default()
+        });
+        a.pfd_context.push(ctx);
+        a
+    };
+    cp.node
+        .provision_pfds(now, up.addr.ip(), vec![app])
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    assert_eq!(up.node.pfds().len(), 1);
+    up.take();
+    // an Application ID's PFDs IE (type 58) that is cut off: its Application ID IE (type 24) claims more than is there
+    let bad = pfd_request_with(900, &[(58, &[0, 24, 0, 9, b'x'])]);
+    up.node.handle_datagram(now, cp.addr, &bad);
+    let out = up.node.drain_output();
+    assert_eq!(
+        up.node.pfds().len(),
+        1,
+        "the stored PFDs are still there: {out:?}"
+    );
+    // answered with a rejection, not with success
+    let response = out
+        .iter()
+        .find_map(|o| match o {
+            Output::Send { data, .. } if data[1] == 4 => Some(data.clone()),
+            _ => None,
+        })
+        .expect("a PFD Management Response");
+    let Some(onwai_pfcp::msg::Received::Delivered(d)) =
+        onwai_pfcp::msg::receive(&response, Interface::N4)
+            .into_iter()
+            .next()
+    else {
+        panic!("not delivered")
+    };
+    let Body::PfdManagementResponse(r) = &d.message.body else {
+        panic!()
+    };
+    assert!(r.cause.unwrap().is_rejection(), "{:?}", r.cause);
+}
+
+/// The request with one good and one broken application, sent to a UP function; `papfd`: both sides announced the feature.
+fn pfd_request_with_a_broken_application(papfd: bool) -> (Peer, Vec<Output>) {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| {
+        if papfd {
+            c.cp_features = CpFunctionFeatures::new().with(CpFunctionFeatures::PAPFD)
+        }
+    });
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| {
+        c.up_features = UpFunctionFeatures::new().with(UpFunctionFeatures::PFDM);
+        if papfd {
+            c.up_features = c.up_features.clone().with(UpFunctionFeatures::PAPFD);
+        }
+    });
+    setup_from(now, &mut cp, &mut up);
+    up.take();
+    // application "good" is fine; application "bad" has a PFD context whose PFD Contents IE (type 61) is empty, which cannot be decoded
+    let ie = |t: u16, c: &[u8]| {
+        let mut v = t.to_be_bytes().to_vec();
+        v.extend_from_slice(&(c.len() as u16).to_be_bytes());
+        v.extend_from_slice(c);
+        v
+    };
+    let good = {
+        let pfd = ie(61, &[0x02, 0, 3, b'u', b'r', b'l']);
+        let _ = pfd;
+        let mut a = ApplicationIdPfds::new();
+        a.application_id = Some(ApplicationId(b"good".to_vec()));
+        let mut ctx = PfdContext::new();
+        ctx.pfd_contents.push(PfdContents {
+            url: Some(b"http://g".to_vec()),
+            ..Default::default()
+        });
+        a.pfd_context.push(ctx);
+        a
+    };
+    let good_bytes = {
+        let mut req = onwai_pfcp::msg::PfdManagementRequest::new();
+        req.application_id_pfds.push(good);
+        Message::node(SeqNo::new(1).unwrap(), Body::PfdManagementRequest(req))
+            .encode()
+            .unwrap()
+    };
+    // the IEs of the good request, after the 8-octet header
+    let mut ies = good_bytes[8..].to_vec();
+    let mut bad_content = ie(24, b"bad");
+    bad_content.extend(ie(59, &ie(61, &[])));
+    ies.extend(ie(58, &bad_content));
+    let mut m = vec![0x20, 3];
+    m.extend_from_slice(&((ies.len() + 4) as u16).to_be_bytes());
+    m.extend_from_slice(&[0, 0, 2, 0]);
+    m.extend_from_slice(&ies);
+    up.node.handle_datagram(now, cp.addr, &m);
+    let out = up.node.drain_output();
+    (up, out)
+}
+
+#[test]
+fn with_papfd_on_both_sides_the_good_applications_are_stored_and_the_failed_one_is_reported() {
+    let (up, out) = pfd_request_with_a_broken_application(true);
+    assert_eq!(up.node.pfds().len(), 1, "{out:?}");
+    assert!(up.node.pfds().get(b"good").is_some());
+    let response = out
+        .iter()
+        .find_map(|o| match o {
+            Output::Send { data, .. } if data[1] == 4 => Some(data.clone()),
+            _ => None,
+        })
+        .expect("a response");
+    let Some(onwai_pfcp::msg::Received::Delivered(d)) =
+        onwai_pfcp::msg::receive(&response, Interface::N4)
+            .into_iter()
+            .next()
+    else {
+        panic!()
+    };
+    let Body::PfdManagementResponse(r) = &d.message.body else {
+        panic!()
+    };
+    assert_eq!(r.cause, Some(Cause::REQUEST_PARTIALLY_ACCEPTED));
+    assert_eq!(r.pfd_partial_failure_information.len(), 1);
+    assert_eq!(
+        r.pfd_partial_failure_information[0].application_id,
+        Some(ApplicationId(b"bad".to_vec()))
+    );
+    assert!(
+        r.pfd_partial_failure_information[0]
+            .failure_cause
+            .unwrap()
+            .is_rejection()
+    );
+}
+
+#[test]
+fn without_papfd_a_request_with_a_failed_application_is_refused_as_a_whole() {
+    let (up, out) = pfd_request_with_a_broken_application(false);
+    assert_eq!(up.node.pfds().len(), 0, "{out:?}");
+    let response = out
+        .iter()
+        .find_map(|o| match o {
+            Output::Send { data, .. } if data[1] == 4 => Some(data.clone()),
+            _ => None,
+        })
+        .expect("a response");
+    let Some(onwai_pfcp::msg::Received::Delivered(d)) =
+        onwai_pfcp::msg::receive(&response, Interface::N4)
+            .into_iter()
+            .next()
+    else {
+        panic!()
+    };
+    let Body::PfdManagementResponse(r) = &d.message.body else {
+        panic!()
+    };
+    assert!(r.cause.unwrap().is_rejection(), "{:?}", r.cause);
+}
+
+#[test]
+fn a_malformed_mandatory_repeated_ie_makes_the_request_bad_instead_of_vanishing() {
+    // a Session Establishment Request whose Create PDR IEs (mandatory) are all cut off
+    let good = Message::session(
+        onwai_pfcp::msg::wire::Seid(0),
+        SeqNo::new(1).unwrap(),
+        Body::SessionEstablishmentRequest(establishment()),
+    )
+    .encode()
+    .unwrap();
+    let ies = onwai_pfcp::msg::wire::parse_ies(&good[16..]).unwrap();
+    let mut body = Vec::new();
+    for ie in &ies {
+        let data: &[u8] = if ie.ie_type == 1 { &[0] } else { &ie.data };
+        body.extend_from_slice(&ie.ie_type.to_be_bytes());
+        body.extend_from_slice(&(data.len() as u16).to_be_bytes());
+        body.extend_from_slice(data);
+    }
+    let mut bad = good[..16].to_vec();
+    bad[2..4].copy_from_slice(&((body.len() + 12) as u16).to_be_bytes());
+    bad.extend_from_slice(&body);
+    match onwai_pfcp::msg::receive(&bad, Interface::N4)
+        .into_iter()
+        .next()
+    {
+        Some(onwai_pfcp::msg::Received::BadRequest(b)) => assert!(b.cause.is_rejection()),
+        other => panic!("{other:?}"),
+    }
+}

@@ -1304,21 +1304,7 @@ impl Node {
                         self.on_release_request(from, header, r, idx)
                     }
                     Body::PfdManagementRequest(r) => {
-                        if self.pfds.would_hold(&r.application_id_pfds)
-                            > self.cfg.max_pfd_applications
-                        {
-                            self.busy(from, &header);
-                            return;
-                        }
-                        let changed = self.pfds.apply(&r.application_id_pfds);
-                        let mut resp = PfdManagementResponse::new();
-                        resp.cause = Some(Cause::REQUEST_ACCEPTED);
-                        let m = Message::node(header.seq, Body::PfdManagementResponse(resp));
-                        self.send(from, &m);
-                        self.event(Event::PfdsUpdated {
-                            peer,
-                            applications: changed,
-                        });
+                        self.on_pfd_management(from, header, idx, r, &d.findings);
                     }
                     Body::NodeReportRequest(r) => {
                         let Some(id) = self.defer(now, from, header) else {
@@ -1765,6 +1751,101 @@ impl Node {
             // an error means a release is under way already
             let _ = self.release_association(now, peer.ip());
         }
+    }
+
+    /// PFD Management (clause 6.2.5.3). An Application ID's PFDs IE that cannot be decoded is not "absent": it is a failed provisioning.
+    /// Without the PAPFD feature on both sides the whole request is refused and nothing changes; with it the other applications are
+    /// stored and the response says "Request partially accepted" with a PFD Partial Failure Information per failed application
+    /// (clause 5.42). An IE whose Application ID cannot be read cannot be reported, so the request is refused then too.
+    fn on_pfd_management(
+        &mut self,
+        from: SocketAddr,
+        header: Header,
+        idx: usize,
+        r: &pfcp_msg::PfdManagementRequest,
+        findings: &[Finding],
+    ) {
+        use pfcp_msg::{Ctx, FindingKind, Member, PfdPartialFailureInformation};
+        let peer = self.assocs[idx].info.peer;
+        // what failed: the IE, the reason, and the Application ID if it can still be read
+        let mut failed: Vec<(Option<pfcp_msg::ie::ApplicationId>, Cause)> = Vec::new();
+        for ie in r.extra.iter().filter(|ie| ie.ie_type == 58) {
+            let cause = match ApplicationIdPfds::decode_member(
+                ie,
+                "PFCP PFD Management Request",
+                &mut Ctx::default(),
+            ) {
+                Err(e) => e.cause(),
+                // decodable here although the request did not use it (a repeated IE would not be in `extra` as type 58 otherwise)
+                Ok(_) => Cause::MANDATORY_IE_INCORRECT,
+            };
+            let id = pfcp_msg::wire::parse_ies(&ie.data).ok().and_then(|ies| {
+                ies.iter()
+                    .find(|i| i.ie_type == pfcp_msg::ie::ApplicationId::TYPE)
+                    .and_then(|i| pfcp_msg::ie::ApplicationId::decode_value(&i.data).ok())
+            });
+            failed.push((id, cause));
+        }
+        // an application with a PFD context that lost its mandatory PFD Contents (it could not be decoded) failed too: it is not stored
+        let lost = |findings: &[Finding]| {
+            findings.iter().find_map(|f| match &f.kind {
+                FindingKind::Malformed(e) if f.ie_type == 61 => Some(if e.is_length_error() {
+                    Cause::INVALID_LENGTH
+                } else {
+                    Cause::MANDATORY_IE_INCORRECT
+                }),
+                _ => None,
+            })
+        };
+        let mut good: Vec<ApplicationIdPfds> = Vec::new();
+        for a in &r.application_id_pfds {
+            if a.pfd_context.iter().any(|c| c.pfd_contents.is_empty()) {
+                failed.push((
+                    a.application_id.clone(),
+                    lost(findings).unwrap_or(Cause::MANDATORY_IE_INCORRECT),
+                ));
+            } else {
+                good.push(a.clone());
+            }
+        }
+        if !failed.is_empty() {
+            let papfd = self.cfg.up_features.contains(UpFunctionFeatures::PAPFD)
+                && self.assocs[idx]
+                    .info
+                    .features
+                    .cp
+                    .as_ref()
+                    .is_some_and(|f| f.contains(CpFunctionFeatures::PAPFD));
+            let reportable = failed.iter().all(|(id, _)| id.is_some());
+            if !(papfd && reportable && !good.is_empty()) {
+                // refused as a whole: nothing was stored (an empty list would have deleted every PFD)
+                self.reply_with(from, &header, failed[0].1, Some(58));
+                return;
+            }
+        }
+        if self.pfds.would_hold(&good) > self.cfg.max_pfd_applications {
+            self.busy(from, &header);
+            return;
+        }
+        let changed = self.pfds.apply(&good);
+        let mut resp = PfdManagementResponse::new();
+        if failed.is_empty() {
+            resp.cause = Some(Cause::REQUEST_ACCEPTED);
+        } else {
+            resp.cause = Some(Cause::REQUEST_PARTIALLY_ACCEPTED);
+            for (id, cause) in failed {
+                let mut f = PfdPartialFailureInformation::new();
+                f.application_id = id;
+                f.failure_cause = Some(cause);
+                resp.pfd_partial_failure_information.push(f);
+            }
+        }
+        let m = Message::node(header.seq, Body::PfdManagementResponse(resp));
+        self.send(from, &m);
+        self.event(Event::PfdsUpdated {
+            peer,
+            applications: changed,
+        });
     }
 
     fn on_release_request(
