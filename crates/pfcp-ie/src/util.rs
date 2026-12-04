@@ -149,7 +149,7 @@ impl NtpTimestamp {
 
     /// From seconds since the Unix epoch (modulo 2^32 after adding the offset, so era 0 and era 1 both work).
     pub fn from_unix_secs(secs: u64) -> NtpTimestamp {
-        NtpTimestamp(((secs + Self::UNIX_OFFSET) & 0xffff_ffff) as u32)
+        NtpTimestamp((secs.wrapping_add(Self::UNIX_OFFSET) & 0xffff_ffff) as u32)
     }
 
     /// Seconds since the Unix epoch. The era is chosen as RFC 5905 clause 6 does: a value with the most significant bit set is in era 0

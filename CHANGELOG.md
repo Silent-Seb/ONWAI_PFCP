@@ -67,3 +67,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   `Event::AssociationRefused`, `SetupFailure::LimitReached` and `NodeError::AssociationLimit` (matches on these enums need a new arm).
 - **Fixed (`onwai-pfcp-udp`), dual stack:** an endpoint on a socket bound to `[::]` could not send to an IPv4 peer (the send failed unseen and the request timed out) and
   recorded the IPv4 peers that reached it as `::ffff:a.b.c.d`. IPv4 peers are now mapped when sent to and turned back into IPv4 addresses when received.
+- **Documentation corrected:** the README and `profile` docs no longer suggest EBI helpers, an Sxc builder or per-peer handles that do not exist; a "Builders cover common shapes only" limit
+  lists what the builders do not do. `NtpTimestamp::from_unix_secs` no longer overflows near `u64::MAX`.

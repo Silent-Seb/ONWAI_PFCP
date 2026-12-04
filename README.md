@@ -22,8 +22,8 @@ an SMF, UPF, SGW-C/U, PGW-C/U, TDF or into a test tool, and you keep ownership o
 | **Messages** | all 25 message types and every grouped IE (123 tables), generated from the spec tables with presence (M/C/O), multiplicity and per-interface applicability | §7.3-7.5 |
 | **Error handling** | version-not-supported, invalid length, unknown message, missing mandatory IE, malformed IE, IE not applicable on this interface, with the Cause the spec asks for | §7.6 |
 | **Procedures** | sans-IO node logic: association setup/update/release, heartbeat and restart detection (Recovery Time Stamp), node report, session set deletion/modification, PFD management, reliable delivery (T1/N1), load and overload control with throttling | §6.2-6.5, §5.8, Annex A |
-| **Session plumbing** | session establishment/modification/deletion/report: header SEID rules, request/response matching; builders for 4G (EBI, bearer-based) and 5G (PDU session, QFI) message content | §6.3, §5.x |
-| **Transport** | tokio UDP endpoint on port 8805, CP and UP roles, per-peer handles, heartbeat tasks | §4 |
+| **Session plumbing** | session establishment/modification/deletion/report: header SEID rules, request/response matching; builders for the usual message content of 4G (bearer sessions on Sxa and Sxb) and 5G (PDU session, UL CL, reports; QFI) | §6.3, §5.x |
+| **Transport** | tokio UDP endpoint (port 8805 by default), CP and UP roles, request futures per peer address and an event stream; heartbeats and retransmissions run in the node on tokio's clock | §4 |
 | **Examples** | `smf_sim` ↔ `upf_sim` and `sgwc_sim` ↔ `sgwu_sim` on loopback, run by CI | this repo |
 
 **Not included:** a UPF/SMF/SGW/PGW, a session or rule store, packet forwarding, GTP-U or GTPv2-C (see TS 29.281, 29.274), DNS-based UP/CP selection
@@ -307,6 +307,9 @@ Property tests (`proptest`) run with `cargo test`. Fuzzing needs nightly and `ca
 
 - About 406 IE types is large. The order of the steps keeps the library round-tripping throughout via raw TLVs, and every leaf IE is checked against its own clause.
 - Conditional presence and state-dependent errors are out of reach of a stateless codec (see Error handling).
+- **Builders cover common shapes only.** `profile::eps` has the Sxa and Sxb bearer sessions (there is no builder for Sxc / a TDF-U, nor feature defaults for an SGW-U, PGW-U or
+  TDF-U); `profile::fivegs` has the PDU session, the gNB tunnel update, an UL CL branch and the reports. Every message, grouped IE and IE type can be built by hand from the
+  generated types (`crates/onwai-pfcp/tests/profiles.rs` does it for ATSSS steering and an MBS session on N4mb); the builders are a convenience, not the whole API.
 - **What bounds the state.** PFCP has no authentication of its own: any source address that sends a valid Association Setup would get an association, and every request
   that is answered is kept to answer its retransmissions. The node therefore caps the number of associations (`Config::max_associations`, default 1024: one more peer is
   answered with Cause 75 and reported as `Event::AssociationRefused`) and of cached responses (`Config::max_cached_responses`, default 10 000: the oldest entry is dropped, so a

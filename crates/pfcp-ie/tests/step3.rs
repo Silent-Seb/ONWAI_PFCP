@@ -410,6 +410,8 @@ fn recovery_time_stamp_and_ntp() {
     assert_eq!(t.0.to_unix_secs(), 0xe889_7c30_i64 - 2_208_988_800);
     assert_eq!(encode(&t).unwrap(), hex("00 60 00 04 e8 89 7c 30"));
     assert_eq!(NtpTimestamp::from_unix_secs(0), NtpTimestamp(2_208_988_800));
+    // any number of seconds is accepted (it used to overflow, and panic in a debug build, near u64::MAX)
+    let _ = NtpTimestamp::from_unix_secs(u64::MAX);
     assert_eq!(
         NtpTimestamp::from_unix_secs(1_700_000_000).to_unix_secs(),
         1_700_000_000
