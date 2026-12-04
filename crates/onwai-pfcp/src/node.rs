@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 use pfcp_msg::Interface;
 use pfcp_msg::ie::{
     AlternativeSmfIpAddress, Cause, CpFunctionFeatures, Ie, NodeId, NtpTimestamp, OffendingIe,
-    PfcpAsReqFlags, PfcpAsRspFlags, PfcpAssociationReleaseRequest, RecoveryTimeStamp, TimerState,
-    UpFunctionFeatures,
+    PfcpAsReqFlags, PfcpAsRspFlags, PfcpAssociationReleaseRequest, RecoveryTimeStamp, SmfSetId,
+    TimerState, UpFunctionFeatures,
 };
 use pfcp_msg::wire::{Header, Priority, Seid, SeqNo};
 use pfcp_msg::{
@@ -64,6 +64,11 @@ pub struct AssociationInfo {
     /// We sent the Association Setup Request.
     pub we_initiated: bool,
     pub established_at: Instant,
+    /// The SMF set the peer said it belongs to (SMF Set ID IE of a CP function on N4 / N4mb, clause 5.22.3).
+    pub smf_set_id: Option<SmfSetId>,
+    /// The other SMFs or PFCP entities of the peer's SMF set that the peer named (Alternative SMF IP Address IEs, clauses 5.22.2 and
+    /// 5.22.3), with the PPE flag as sent. The requests of those addresses are taken as coming from this association.
+    pub alternative_smf_ips: Vec<AlternativeSmfIpAddress>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -810,6 +815,13 @@ impl Node {
         }
     }
 
+    /// Does this node put the SMF set information of its configuration into the Association Setup messages (a CP function on N4 / N4mb,
+    /// where the IEs exist)?
+    fn sends_smf_set(&self) -> bool {
+        self.cfg.role == Role::ControlPlane
+            && matches!(self.cfg.interface, Interface::N4 | Interface::N4mb)
+    }
+
     /// Our own features for the Association messages.
     fn own_features(&self) -> (Option<UpFunctionFeatures>, Option<CpFunctionFeatures>) {
         match self.cfg.role {
@@ -888,6 +900,10 @@ impl Node {
             if self.cfg.uupsi {
                 req.pfcpasreq_flags = Some(PfcpAsReqFlags::new().with(PfcpAsReqFlags::UUPSI));
             }
+        }
+        if self.sends_smf_set() {
+            req.smf_set_id = self.cfg.smf_set_id.clone();
+            req.alternative_smf_ip_address = self.cfg.alternative_smf_ips.clone();
         }
         build(&mut req);
         self.send_request(
@@ -1379,7 +1395,12 @@ impl Node {
     /// The association of `ip` also takes requests from the other SMFs of its SMF set (clause 5.22.2: "the UPF shall allow the related PFCP
     /// request to come from any other SMF from the same SMF set"), which the Alternative SMF IP Address IEs of the Association Setup or
     /// Update Request name. N4 and N4mb only. An address that already leads to another association stays with that one.
-    fn set_alternatives(&mut self, ip: IpAddr, alternatives: &[AlternativeSmfIpAddress]) {
+    fn set_smf_set(
+        &mut self,
+        ip: IpAddr,
+        set_id: Option<&SmfSetId>,
+        alternatives: &[AlternativeSmfIpAddress],
+    ) {
         const MAX: usize = 64;
         if !matches!(self.cfg.interface, Interface::N4 | Interface::N4mb) {
             return;
@@ -1387,6 +1408,13 @@ impl Node {
         let Some(idx) = self.assoc_idx(ip) else {
             return;
         };
+        if let Some(id) = set_id {
+            self.assocs[idx].info.smf_set_id = Some(id.clone());
+        }
+        if alternatives.is_empty() {
+            return;
+        }
+        self.assocs[idx].info.alternative_smf_ips = alternatives.to_vec();
         let mut list: Vec<IpAddr> = Vec::new();
         for a in alternatives {
             for addr in [a.ipv4.map(IpAddr::V4), a.ipv6.map(IpAddr::V6)]
@@ -1450,6 +1478,8 @@ impl Node {
                 remote_recovery_time_stamp: None,
                 we_initiated,
                 established_at: now,
+                smf_set_id: None,
+                alternative_smf_ips: Vec::new(),
             },
             aliases,
             alternatives: Vec::new(),
@@ -1589,7 +1619,11 @@ impl Node {
             });
             return;
         };
-        self.set_alternatives(from.ip(), &r.alternative_smf_ip_address);
+        self.set_smf_set(
+            from.ip(),
+            r.smf_set_id.as_ref(),
+            &r.alternative_smf_ip_address,
+        );
         let retention = r.pfcp_session_retention_information.is_some();
         let mut resp = AssociationSetupResponse::new(
             self.cfg.node_id.clone(),
@@ -1608,6 +1642,10 @@ impl Node {
             if self.cfg.uupsi {
                 flags.insert(PfcpAsRspFlags::UUPSI);
             }
+        }
+        if self.sends_smf_set() {
+            resp.smf_set_id = self.cfg.smf_set_id.clone();
+            resp.alternative_smf_ip_address = self.cfg.alternative_smf_ips.clone();
         }
         if !flags.is_empty() {
             resp.pfcpasrsp_flags = Some(flags);
@@ -1650,9 +1688,11 @@ impl Node {
             a.info.features.cp = r.cp_function_features.clone();
         }
         let peer = a.info.peer;
-        if !r.alternative_smf_ip_address.is_empty() {
-            self.set_alternatives(peer.ip(), &r.alternative_smf_ip_address);
-        }
+        self.set_smf_set(
+            peer.ip(),
+            r.smf_set_id.as_ref(),
+            &r.alternative_smf_ip_address,
+        );
         // the UP function reports that all non-zero usage reports have been sent (URSS, EPFAR supported by both): the CP function
         // answers and then immediately releases the association (clause 6.2.7.3.2)
         let release_now = self.cfg.role == Role::ControlPlane
@@ -1763,6 +1803,11 @@ impl Node {
                     });
                     return;
                 };
+                self.set_smf_set(
+                    p.to.ip(),
+                    r.smf_set_id.as_ref(),
+                    &r.alternative_smf_ip_address,
+                );
                 let retained = r
                     .pfcpasrsp_flags
                     .as_ref()

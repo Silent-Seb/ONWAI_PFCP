@@ -100,3 +100,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   does not exist), so the UP function can tell from the request that the CP function restarted (TS 23.007 clause 19A).
 - **Responses are matched on the UDP port too (clause 6.4):** a response now has to come from the port its request was sent to (clause 4.2.3), as well as from the peer's IP address with the right sequence number
   and message type; otherwise it is `Discarded(UnexpectedResponse)`. `Config::match_response_port` (default `true`) switches the port check off for a peer that answers from another port. **Changed:** new `Config` field.
+- **SMF set information (clauses 5.22.2, 5.22.3):** `Config::smf_set_id` and `Config::alternative_smf_ips` are sent by a CP function on N4 / N4mb in its Association Setup Request and Response (they could only be added
+  to the request by hand); `AssociationInfo::smf_set_id` and `alternative_smf_ips` keep what the peer sent in a setup (request or response) or update. **Changed:** new `Config` and `AssociationInfo` fields.

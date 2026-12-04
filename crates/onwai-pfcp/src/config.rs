@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use pfcp_msg::Interface;
 use pfcp_msg::ie::{
-    CpFunctionFeatures, NfInstanceId, NodeId, NtpTimestamp, OperatorConfigurableUpfCapability,
-    PacketInspectionFunctionality, UpFunctionFeatures,
+    AlternativeSmfIpAddress, CpFunctionFeatures, NfInstanceId, NodeId, NtpTimestamp,
+    OperatorConfigurableUpfCapability, PacketInspectionFunctionality, SmfSetId, UpFunctionFeatures,
 };
 
 /// Which side of the CP/UP split a node is.
@@ -110,6 +110,12 @@ pub struct Config {
     pub upf_instance_id: Option<NfInstanceId>,
     pub packet_inspection: Option<PacketInspectionFunctionality>,
     pub operator_capabilities: Vec<OperatorConfigurableUpfCapability>,
+    /// CP role on N4 / N4mb: the SMF set this SMF belongs to, sent in the Association Setup Request and Response (clause 5.22.3: the SMF
+    /// Set ID IE with the MPAS feature, which you announce in `cp_features`). `None`: not sent.
+    pub smf_set_id: Option<SmfSetId>,
+    /// CP role on N4 / N4mb: the addresses of the other SMFs, or of other PFCP entities of this SMF, that a UP function may use
+    /// (clauses 5.22.2, 5.22.3), sent in the Association Setup Request and Response.
+    pub alternative_smf_ips: Vec<AlternativeSmfIpAddress>,
 }
 
 impl Config {
@@ -144,6 +150,8 @@ impl Config {
             upf_instance_id: None,
             packet_inspection: None,
             operator_capabilities: Vec::new(),
+            smf_set_id: None,
+            alternative_smf_ips: Vec::new(),
         }
     }
 

@@ -1690,3 +1690,82 @@ fn a_response_is_matched_on_the_udp_port_of_the_request_unless_that_is_switched_
         }
     }
 }
+
+#[test]
+fn a_cp_function_sends_its_smf_set_in_the_association_setup_messages() {
+    let now = Instant::now();
+    let set = Fqdn::from_dotted("set1.smfset.example").unwrap();
+    let alt = AlternativeSmfIpAddress {
+        ipv4: Some([192, 0, 2, 9].into()),
+        ipv6: None,
+        preferred: true,
+    };
+    let configure = |c: &mut Config| {
+        c.smf_set_id = Some(SmfSetId(set.clone()));
+        c.alternative_smf_ips = vec![alt];
+    };
+    // the CP function initiates: the request carries them
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, configure);
+    cp.node.setup_association(now, addr(2)).unwrap();
+    let request = cp
+        .node
+        .drain_output()
+        .into_iter()
+        .find_map(|o| match o {
+            Output::Send { data, .. } => Some(data),
+            _ => None,
+        })
+        .unwrap();
+    let Some(onwai_pfcp::msg::Received::Delivered(d)) =
+        onwai_pfcp::msg::receive(&request, Interface::N4)
+            .into_iter()
+            .next()
+    else {
+        panic!()
+    };
+    let Body::AssociationSetupRequest(r) = &d.message.body else {
+        panic!()
+    };
+    assert_eq!(r.smf_set_id, Some(SmfSetId(set.clone())));
+    assert_eq!(r.alternative_smf_ip_address, vec![alt]);
+    // the UP function initiates: the CP function's response carries them
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, configure);
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    up.node.setup_association(now, cp.addr).unwrap();
+    let to_cp = up
+        .node
+        .drain_output()
+        .into_iter()
+        .find_map(|o| match o {
+            Output::Send { data, .. } => Some(data),
+            _ => None,
+        })
+        .unwrap();
+    cp.node.handle_datagram(now, up.addr, &to_cp);
+    let response = cp
+        .node
+        .drain_output()
+        .into_iter()
+        .find_map(|o| match o {
+            Output::Send { data, .. } => Some(data),
+            _ => None,
+        })
+        .unwrap();
+    let Some(onwai_pfcp::msg::Received::Delivered(d)) =
+        onwai_pfcp::msg::receive(&response, Interface::N4)
+            .into_iter()
+            .next()
+    else {
+        panic!()
+    };
+    let Body::AssociationSetupResponse(r) = &d.message.body else {
+        panic!()
+    };
+    assert_eq!(r.smf_set_id, Some(SmfSetId(set.clone())));
+    assert_eq!(r.alternative_smf_ip_address, vec![alt]);
+    // the receiving side keeps what it was told, and takes requests from the other address
+    up.node.handle_datagram(now, cp.addr, &response);
+    let info = up.node.association(cp.addr.ip()).unwrap();
+    assert_eq!(info.smf_set_id, Some(SmfSetId(set)));
+    assert_eq!(info.alternative_smf_ips, vec![alt]);
+}
