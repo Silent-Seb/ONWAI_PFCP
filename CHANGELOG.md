@@ -65,3 +65,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   our own setup towards one more peer fails with `NodeError::AssociationLimit` (`SetupFailure::LimitReached` if the limit is reached while setups are under way); the response
   cache drops the entry kept longest when it is full (`Node::cached_responses`). The `node_datagrams` fuzz target runs with small limits. **Changed:** new `Config` fields,
   `Event::AssociationRefused`, `SetupFailure::LimitReached` and `NodeError::AssociationLimit` (matches on these enums need a new arm).
+- **Fixed (`onwai-pfcp-udp`), dual stack:** an endpoint on a socket bound to `[::]` could not send to an IPv4 peer (the send failed unseen and the request timed out) and
+  recorded the IPv4 peers that reached it as `::ffff:a.b.c.d`. IPv4 peers are now mapped when sent to and turned back into IPv4 addresses when received.

@@ -68,10 +68,29 @@ struct Driver {
     events: mpsc::UnboundedSender<Event>,
     waiters: Vec<(Key, oneshot::Sender<Result<Event, Error>>)>,
     impairment: Impairment,
+    /// The socket is an IPv6 one (see [`to_wire`]).
+    v6: bool,
 }
 
 fn now() -> Instant {
     TokioInstant::now().into_std()
+}
+
+/// A socket bound to an IPv6 address (`[::]`) also carries IPv4 when the host lets it (dual stack): the packets of IPv4 peers arrive
+/// with IPv4-mapped IPv6 addresses (`::ffff:a.b.c.d`). The node keys its peers by address, so they are turned back into plain IPv4
+/// addresses here, where they come in, and mapped again where an IPv4 peer is sent to.
+fn from_wire(addr: SocketAddr) -> SocketAddr {
+    SocketAddr::new(addr.ip().to_canonical(), addr.port())
+}
+
+/// The address to give to `send_to` on `socket` for the peer `to`: an IPv4 peer is addressed as an IPv4-mapped address on an IPv6 socket.
+fn to_wire(socket_is_v6: bool, to: SocketAddr) -> SocketAddr {
+    match to {
+        SocketAddr::V4(v4) if socket_is_v6 => {
+            SocketAddr::new(v4.ip().to_ipv6_mapped().into(), v4.port())
+        }
+        other => other,
+    }
 }
 
 impl Driver {
@@ -88,6 +107,7 @@ impl Driver {
             tokio::select! {
                 received = self.socket.recv_from(&mut buf) => match received {
                     Ok((n, from)) => {
+                        let from = from_wire(from);
                         let dropped = self.impairment.drop_incoming.as_ref().is_some_and(|f| f(from, &buf[..n]));
                         if !dropped {
                             self.node.handle_datagram(now(), from, &buf[..n]);
@@ -134,7 +154,7 @@ impl Driver {
                         .is_some_and(|f| f(to, &data));
                     if !dropped {
                         // a datagram that cannot be sent is a lost datagram: the retransmissions are the remedy
-                        let _ = self.socket.send_to(&data, to).await;
+                        let _ = self.socket.send_to(&data, to_wire(self.v6, to)).await;
                     }
                 }
                 Output::Event(e) => self.route(e),
@@ -240,6 +260,7 @@ impl Endpoint {
             events: event_tx,
             waiters: Vec::new(),
             impairment,
+            v6: local.is_ipv6(),
         };
         let task = tokio::spawn(driver.run());
         Ok(Endpoint {

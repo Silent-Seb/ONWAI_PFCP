@@ -225,3 +225,47 @@ async fn the_association_limit_is_reported_to_both_sides() {
         Err(Error::Node(NodeError::AssociationLimit { max: 0 }))
     ));
 }
+
+/// Does a socket bound to `[::]` carry IPv4 on this host (dual stack)? Linux does unless `bindv6only` is set.
+fn dual_stack_available() -> bool {
+    std::fs::read_to_string("/proc/sys/net/ipv6/bindv6only").is_ok_and(|s| s.trim() == "0")
+        && std::net::TcpListener::bind("[::1]:0").is_ok()
+}
+
+#[tokio::test]
+async fn a_dual_stack_endpoint_talks_to_ipv4_peers_in_both_directions() {
+    if !dual_stack_available() {
+        eprintln!("no dual-stack sockets on this host, skipped");
+        return;
+    }
+    // an IPv4 CP function sets up an association with a UP function on `[::]`: the UP function sees an IPv4 peer, not `::ffff:a.b.c.d`
+    let (cp_s, cp_c, up_s, up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    let up_port = up_s.local_addr().unwrap().port();
+    drop(up_s);
+    let up_s = UdpSocket::bind(format!("[::]:{up_port}")).await.unwrap();
+    let cp = Endpoint::from_socket(cp_s, cp_c).unwrap();
+    let up = Endpoint::from_socket(up_s, up_c).unwrap();
+    cp.setup_association(format!("127.0.0.1:{up_port}").parse().unwrap())
+        .await
+        .unwrap();
+    let peers = up
+        .with_node(|n, _| n.associations().map(|a| a.peer.ip()).collect::<Vec<_>>())
+        .await
+        .unwrap();
+    assert_eq!(peers, ["127.0.0.1".parse::<std::net::IpAddr>().unwrap()]);
+
+    // a CP function on `[::]` sets up an association with an IPv4 UP function (the send used to fail, unseen, and the request timed out)
+    let (cp_s, cp_c, up_s, up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    let up_addr = up_s.local_addr().unwrap();
+    let cp_port = cp_s.local_addr().unwrap().port();
+    drop(cp_s);
+    let cp_s = UdpSocket::bind(format!("[::]:{cp_port}")).await.unwrap();
+    let mut cp = Endpoint::from_socket(cp_s, cp_c).unwrap();
+    let up = Endpoint::from_socket(up_s, up_c).unwrap();
+    let server = tokio::spawn(common::serve_up(up, false));
+    let o = common::run_cp(&mut cp, up_addr, Interface::N4, false)
+        .await
+        .unwrap();
+    assert!(o.downlink_data_reported);
+    server.abort();
+}

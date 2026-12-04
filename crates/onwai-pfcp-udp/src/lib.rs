@@ -27,7 +27,8 @@
 //! * Time comes from tokio's clock, so tests can pause it. [`Impairment`] drops datagrams, for tests of the retransmissions.
 //!
 //! One endpoint is one [`Interface`](onwai_pfcp::msg::Interface) and one [`Role`](onwai_pfcp::Role); peers are identified by IP address
-//! (see `onwai-pfcp`). The socket may be IPv4 or IPv6.
+//! (see `onwai-pfcp`). The socket may be IPv4 or IPv6; on a socket bound to `[::]` that also carries IPv4 (dual stack, the Linux default)
+//! IPv4 peers are addressed and reported as plain IPv4 addresses, not as `::ffff:a.b.c.d`.
 
 mod endpoint;
 mod error;
