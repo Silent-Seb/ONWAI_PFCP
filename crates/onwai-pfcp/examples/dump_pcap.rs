@@ -272,6 +272,13 @@ fn main() -> std::io::Result<()> {
                 .with(CpFunctionFeatures::OVRL)
                 .with(CpFunctionFeatures::BUNDL);
             c.t1 = Duration::from_secs(1);
+            // the SMF set of this SMF and another SMF of the set: carried by the Association Setup Request (clauses 5.22.2, 5.22.3)
+            c.smf_set_id = Some(SmfSetId(Fqdn::from_dotted("set1.smfset.example").unwrap()));
+            c.alternative_smf_ips = vec![AlternativeSmfIpAddress {
+                ipv4: Some(Ipv4Addr::new(192, 0, 2, 11)),
+                ipv6: None,
+                preferred: true,
+            }];
         }),
         up: peer(2, Role::UserPlane, |c| {
             c.up_features = UpFunctionFeatures::new()
