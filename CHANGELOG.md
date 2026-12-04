@@ -125,3 +125,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   entry is still never used (the lookup checks its time). `tests/loopback.rs` runs 2000 concurrent session requests.
 - **Sxc builder:** `profile::tdf` (`TdfSession`, `sxc_session_establishment`) builds the Session Establishment Request of a TDF-C: an uplink and a downlink PDR for the UE address (or none, for unsolicited application
   reporting), the application to detect, forwarding FARs, an optional rate-limiting QER and a URR for the start and stop of traffic. Checked against the Sxc tables in `tests/profiles.rs`.
+- **Event queue of `onwai-pfcp-udp` bounded:** a peer that sets up its association again and again (nothing authenticates the datagram) filled the unbounded queue with `AssociationUp` events. From 4096 waiting events on, the events
+  that only report something thrown away or state that the node holds (discarded datagrams, findings, duplicates, PFD, load and overload updates, send failures) are dropped, from 65 536 on every event; `Endpoint::dropped_events` counts
+  them and `Endpoint::set_event_limits` changes the limits.

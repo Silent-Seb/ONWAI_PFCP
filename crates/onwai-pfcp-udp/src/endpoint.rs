@@ -83,21 +83,48 @@ struct Driver {
 }
 
 /// How many events wait for the application, and how many were dropped.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Queue {
     queued: AtomicUsize,
     dropped: AtomicU64,
+    soft: AtomicUsize,
+    hard: AtomicUsize,
 }
 
-/// When this many events wait for the application, the events that only report something that was dropped or repeated (a datagram that
-/// was discarded, findings about a message, a duplicate request) are not queued any more: anyone who can send datagrams to the port could
-/// otherwise fill the memory with them. Every other event is always queued.
-const NOISE_LIMIT: usize = 4096;
+impl Default for Queue {
+    fn default() -> Self {
+        Queue {
+            queued: AtomicUsize::new(0),
+            dropped: AtomicU64::new(0),
+            soft: AtomicUsize::new(SOFT_LIMIT),
+            hard: AtomicUsize::new(HARD_LIMIT),
+        }
+    }
+}
 
-fn is_noise(e: &Event) -> bool {
+/// When this many events wait for the application, the events that only report something that was dropped, repeated or that the
+/// application can read from the node (a datagram that was discarded, findings about a message, a duplicate request, the PFDs, load or
+/// overload information that a peer sent) are not queued any more: anyone who can send datagrams to the port could otherwise fill the memory
+/// with them.
+const SOFT_LIMIT: usize = 4096;
+
+/// When this many events wait, **no** event is queued any more: an application that has not read 65 536 events is not following the node,
+/// and a peer that sets up its association again and again (nothing authenticates the datagram) must not be able to use the memory up.
+/// The application finds out from [`Endpoint::dropped_events`] and reads the state it missed from the node ([`Endpoint::with_node`]).
+const HARD_LIMIT: usize = 65_536;
+
+/// Events that say what the application can also read from the node, or that only note something that was thrown away.
+fn is_droppable(e: &Event) -> bool {
     matches!(
         e,
-        Event::Discarded { .. } | Event::Findings { .. } | Event::DuplicateRequest { .. }
+        Event::Discarded { .. }
+            | Event::Findings { .. }
+            | Event::DuplicateRequest { .. }
+            | Event::PfdsUpdated { .. }
+            | Event::LoadUpdated { .. }
+            | Event::OverloadUpdated { .. }
+            | Event::OverloadEnded { .. }
+            | Event::SendFailed { .. }
     )
 }
 
@@ -175,9 +202,12 @@ impl Driver {
         }
     }
 
-    /// Queue an event for the application (see [`NOISE_LIMIT`]).
+    /// Queue an event for the application (see [`SOFT_LIMIT`] and [`HARD_LIMIT`]).
     fn emit(&self, e: Event) {
-        if is_noise(&e) && self.queue.queued.load(Ordering::Relaxed) >= NOISE_LIMIT {
+        let queued = self.queue.queued.load(Ordering::Relaxed);
+        if queued >= self.queue.hard.load(Ordering::Relaxed)
+            || (is_droppable(&e) && queued >= self.queue.soft.load(Ordering::Relaxed))
+        {
             self.queue.dropped.fetch_add(1, Ordering::Relaxed);
             return;
         }
@@ -383,10 +413,18 @@ impl Endpoint {
         e
     }
 
-    /// How many events were not queued because the application left 4096 of them unread: only the ones about discarded datagrams,
-    /// findings and duplicate requests are dropped that way, never one that carries a request or the end of an association.
+    /// How many events were not queued because the application left too many of them unread. From 4096 waiting events on, the ones
+    /// that only report discarded datagrams, findings, duplicate requests or state that can be read from the node (PFDs, load and overload
+    /// information, send failures) are dropped; from 65 536 on, every event. Read the state that was missed with
+    /// [`Endpoint::with_node`].
     pub fn dropped_events(&self) -> u64 {
         self.queue.dropped.load(Ordering::Relaxed)
+    }
+
+    /// Change the two limits of the event queue (4096 and 65 536 by default, see [`Endpoint::dropped_events`]).
+    pub fn set_event_limits(&self, droppable_from: usize, all_from: usize) {
+        self.queue.soft.store(droppable_from, Ordering::Relaxed);
+        self.queue.hard.store(all_from, Ordering::Relaxed);
     }
 
     /// Stop the task and wait for it, which closes the socket.

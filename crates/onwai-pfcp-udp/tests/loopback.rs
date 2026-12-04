@@ -506,6 +506,46 @@ async fn a_lossy_network_does_not_lose_or_duplicate_sessions() {
     server.abort();
 }
 
+/// A peer that sets its association up again and again cannot fill the memory through the event queue either: from the hard limit on
+/// no event is queued, and what was missed is read from the node.
+#[tokio::test]
+async fn an_association_that_is_set_up_again_and_again_cannot_fill_the_event_queue() {
+    use onwai_pfcp::msg::ie::{NodeId, NtpTimestamp, RecoveryTimeStamp};
+    use onwai_pfcp::msg::wire::SeqNo;
+    use onwai_pfcp::msg::{AssociationSetupRequest, Body, Message};
+
+    let (_cp_s, _cp_c, up_s, up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    let addr = up_s.local_addr().unwrap();
+    let mut up = Endpoint::from_socket(up_s, up_c).unwrap();
+    up.set_event_limits(50, 100);
+    let sender = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    for seq in 1..=400u32 {
+        let m = Message::node(
+            SeqNo::new(seq).unwrap(),
+            Body::AssociationSetupRequest(AssociationSetupRequest::new(
+                NodeId::Ipv4("127.0.0.1".parse().unwrap()),
+                RecoveryTimeStamp(NtpTimestamp(0xe000_0001)),
+            )),
+        );
+        sender.send_to(&m.encode().unwrap(), addr).await.unwrap();
+        if seq % 50 == 0 {
+            tokio::task::yield_now().await;
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut queued = 0;
+    while up.try_next_event().is_some() {
+        queued += 1;
+    }
+    assert!(queued <= 100, "{queued} events queued");
+    assert!(up.dropped_events() > 0);
+    // the state is still right, and readable
+    assert_eq!(
+        up.with_node(|n, _| n.associations().count()).await.unwrap(),
+        1
+    );
+}
+
 /// Does a socket bound to `[::]` carry IPv4 on this host (dual stack)? Linux does unless `bindv6only` is set.
 fn dual_stack_available() -> bool {
     std::fs::read_to_string("/proc/sys/net/ipv6/bindv6only").is_ok_and(|s| s.trim() == "0")
