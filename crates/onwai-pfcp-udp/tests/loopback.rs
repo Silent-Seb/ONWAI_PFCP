@@ -429,6 +429,83 @@ async fn the_setup_request_can_be_extended_and_session_sets_modified() {
     let _ = answering.await;
 }
 
+/// A network that loses a third of the datagrams in both directions: every request still ends with its response, and every session is
+/// created exactly once (the responses of retransmissions come from the cache).
+#[tokio::test]
+async fn a_lossy_network_does_not_lose_or_duplicate_sessions() {
+    use onwai_pfcp::msg::ie::{Fseid, PdnType};
+    use onwai_pfcp::msg::wire::Seid;
+    use onwai_pfcp::msg::{Body, Message};
+    use onwai_pfcp::profile::{fivegs, rules};
+    use onwai_pfcp::{SendOptions, SessionRequest};
+
+    let (cp_s, mut cp_c, up_s, mut up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    for c in [&mut cp_c, &mut up_c] {
+        // each exchange crosses four lossy hops (about a fifth of the attempts get through): enough attempts for all of 100
+        c.t1 = Duration::from_millis(20);
+        c.n1 = 80;
+        c.heartbeat.interval = Duration::from_secs(3600);
+    }
+    let up_addr = up_s.local_addr().unwrap();
+    // a deterministic third of the datagrams: the 1st, 4th, 7th, ... that each side sends or receives (the association setup too)
+    let counter = |n: usize| {
+        let c = Arc::new(AtomicUsize::new(n));
+        move |_: std::net::SocketAddr, _: &[u8]| c.fetch_add(1, Ordering::SeqCst) % 3 == 0
+    };
+    let lossy = |a: usize, b: usize| Impairment {
+        drop_outgoing: Some(Arc::new(counter(a))),
+        drop_incoming: Some(Arc::new(counter(b))),
+    };
+    let cp = Arc::new(Endpoint::with_impairment(cp_s, cp_c, lossy(0, 1)).unwrap());
+    let up = Endpoint::with_impairment(up_s, up_c, lossy(2, 0)).unwrap();
+    let server = tokio::spawn(common::serve_up(up, false));
+    cp.setup_association(up_addr).await.unwrap();
+    let mut tasks = Vec::new();
+    for i in 0..100u64 {
+        let cp = cp.clone();
+        tasks.push(tokio::spawn(async move {
+            let req = fivegs::pdu_session_establishment(&fivegs::PduSession {
+                smf_node_id: onwai_pfcp::msg::ie::NodeId::Ipv4("127.0.0.1".parse().unwrap()),
+                smf_f_seid: Fseid {
+                    seid: Seid(0x1000 + i),
+                    ipv4: Some("127.0.0.1".parse().unwrap()),
+                    ipv6: None,
+                },
+                dnn: "internet",
+                pdn_type: PdnType::IPV4,
+                ue_ip: rules::ue_ipv4_choose(),
+                s_nssai: None,
+                qfi: 9,
+                n3_local: rules::choose_teid(true, false),
+                gnb: None,
+                session_ambr_kbps: None,
+                volume_threshold: None,
+            })
+            .unwrap();
+            cp.send_session_request(
+                up_addr.ip(),
+                SessionRequest {
+                    seid: Seid(0),
+                    body: Body::SessionEstablishmentRequest(req),
+                    options: SendOptions::default(),
+                },
+            )
+            .await
+        }));
+    }
+    let mut up_seids = std::collections::BTreeSet::new();
+    for t in tasks {
+        let m: Message = t.await.unwrap().expect("a response in the end");
+        let Body::SessionEstablishmentResponse(r) = m.body else {
+            panic!("not an establishment response")
+        };
+        up_seids.insert(r.up_f_seid.expect("an F-SEID").seid.0);
+    }
+    // 100 sessions, 100 different SEIDs of the UP function: none was created twice
+    assert_eq!(up_seids.len(), 100);
+    server.abort();
+}
+
 /// Does a socket bound to `[::]` carry IPv4 on this host (dual stack)? Linux does unless `bindv6only` is set.
 fn dual_stack_available() -> bool {
     std::fs::read_to_string("/proc/sys/net/ipv6/bindv6only").is_ok_and(|s| s.trim() == "0")
