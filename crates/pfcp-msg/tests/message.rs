@@ -601,3 +601,12 @@ fn receive_survives_damaged_and_random_datagrams() {
         classes.len()
     );
 }
+
+#[test]
+fn a_null_length_control_information_in_an_association_update_is_a_removal_not_a_missing_ie() {
+    // Clock Drift Control Information (type 203) with a null length stops the clock drift reporting (clause 5.26.4)
+    let drift = RawIe::new(203, vec![]).unwrap();
+    let node = RawIe::new(60, vec![0, 127, 0, 0, 1]).unwrap();
+    let c = check_message_ies(7, &[node, drift], Interface::N4);
+    assert!(c.missing.is_empty(), "{c:?}");
+}

@@ -142,3 +142,7 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **UPF capabilities replaced by updates (clause 6.2.7.3.2):** a CP function "shall replace any earlier stored Packet Inspection functionalities ... and Operator Configurable UPF Capabilities" by those of an Association Update;
   `AssociationInfo::capabilities` (`UpfCapabilities`) keeps them, with the UPF Instance ID, the UE IP address pools and the N6 delay measurement protocols, set by the setup message and replaced part by part by an update request or
   response. **Changed:** new `AssociationInfo` field.
+- **Fixed (`pfcp-msg`), null-length grouped IEs:** the specification removes what was provisioned by sending the IE with a null length (clause 5.2.1; the Clock Drift, GTP-U Path QoS and N6 Delay Measurement control
+  information of an Association Update, the Redundant Transmission Forwarding Parameters of a FAR). `receive` and `encode_for` took such an empty group for one whose mandatory IEs are missing and refused it with Cause
+  66/67; it is accepted now for these four IEs (it decodes to a group with nothing in it); an empty Update FAR and the like are still refused. **Added (`onwai-pfcp`):** `AssociationInfo::control` (`CpControl`) keeps the clock drift and GTP-U path QoS control information of the CP function, replaced by each update that carries it and
+  emptied by a null-length IE (clauses 5.24.5, 5.26.4). **Changed:** new `AssociationInfo` field.

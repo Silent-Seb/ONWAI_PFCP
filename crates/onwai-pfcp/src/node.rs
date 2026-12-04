@@ -116,6 +116,41 @@ impl UpfCapabilities {
     }
 }
 
+/// What a CP function asked of the UP function in the Association messages and the UP function has to keep (clauses 5.24.5, 5.26.4,
+/// 7.4.4.1 and 7.4.4.3): the control information of the clock drift reporting and of the monitoring of the GTP-U paths, **replaced** by the
+/// one of an Association Update Request that carries it; an IE with a null length stops the reporting or the monitoring (the list is empty
+/// then).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CpControl {
+    pub clock_drift: Vec<pfcp_msg::ClockDriftControlInformation>,
+    pub gtp_u_path_qos: Vec<pfcp_msg::GtpUPathQosControlInformation>,
+}
+
+impl CpControl {
+    fn replace_with(
+        &mut self,
+        clock_drift: &[pfcp_msg::ClockDriftControlInformation],
+        gtp_u_path_qos: &[pfcp_msg::GtpUPathQosControlInformation],
+    ) {
+        // an IE with a null length decodes to a group with nothing in it: it stops the reporting or the monitoring
+        if stop_of(clock_drift) {
+            self.clock_drift.clear();
+        } else if !clock_drift.is_empty() {
+            self.clock_drift = clock_drift.to_vec();
+        }
+        if stop_of(gtp_u_path_qos) {
+            self.gtp_u_path_qos.clear();
+        } else if !gtp_u_path_qos.is_empty() {
+            self.gtp_u_path_qos = gtp_u_path_qos.to_vec();
+        }
+    }
+}
+
+/// Does the list hold a group with nothing in it, which is what an IE with a null length decodes to?
+fn stop_of<T: Default + PartialEq>(v: &[T]) -> bool {
+    v.iter().any(|c| *c == T::default())
+}
+
 /// What the node knows about an established association.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -141,6 +176,8 @@ pub struct AssociationInfo {
     pub setup: Option<SetupMessage>,
     /// What the UP function said about itself besides its features, kept up to date by its setup and update messages.
     pub capabilities: UpfCapabilities,
+    /// What the CP function asked of the UP function that is to be kept (UP function).
+    pub control: CpControl,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1666,6 +1703,7 @@ impl Node {
                 alternative_smf_ips: Vec::new(),
                 setup: None,
                 capabilities: UpfCapabilities::default(),
+                control: CpControl::default(),
             },
             aliases,
             alternatives: Vec::new(),
@@ -1813,6 +1851,10 @@ impl Node {
         if let Some(i) = self.assoc_idx(from.ip()) {
             let a = &mut self.assocs[i].info;
             a.setup = Some(SetupMessage::Request(Box::new(r.clone())));
+            a.control.replace_with(
+                &r.clock_drift_control_information,
+                &r.gtp_u_path_qos_control_information,
+            );
             a.capabilities = UpfCapabilities {
                 upf_instance_id: r.upf_instance_id,
                 ue_ip_address_pools: r.ue_ip_address_pool_information.clone(),
@@ -1969,6 +2011,10 @@ impl Node {
         );
         self.send(from, &m);
         self.take_ue_ip_usage(now, idx, &r.ue_ip_address_usage_information);
+        self.assocs[idx].info.control.replace_with(
+            &r.clock_drift_control_information,
+            &r.gtp_u_path_qos_control_information,
+        );
         self.assocs[idx].info.capabilities.replace_with(
             &r.ue_ip_address_pool_information,
             &r.n6_delay_measurement_protocols,

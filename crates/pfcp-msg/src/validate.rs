@@ -23,6 +23,16 @@ pub struct Check {
     pub findings: Vec<Finding>,
 }
 
+/// The grouped IEs that the specification removes by sending them with a null length: the Clock Drift, GTP-U Path QoS and N6 Delay
+/// Measurement control information of an Association Update (clauses 5.24.5, 5.26.4, 5.33.8) and the Redundant Transmission
+/// Forwarding Parameters of a FAR (clause 5.24.2).
+const NULL_LENGTH_REMOVES: [u16; 4] = [
+    <crate::ClockDriftControlInformation as crate::Member>::IE_TYPE,
+    <crate::GtpUPathQosControlInformation as crate::Member>::IE_TYPE,
+    <crate::N6DelayMeasurementControlInformation as crate::Member>::IE_TYPE,
+    <crate::RedundantTransmissionForwardingParameters as crate::Member>::IE_TYPE,
+];
+
 pub(crate) fn message_fields(message_type: u8) -> Option<(&'static str, &'static [FieldSpec])> {
     MESSAGES
         .binary_search_by_key(&message_type, |m| m.message_type)
@@ -84,6 +94,12 @@ fn check_fields(
             };
             // only the first instance counts unless the IE is repeatable
             for ie in present.take(if f.multi { usize::MAX } else { 1 }) {
+                // a grouped IE with a null length is, for the few IEs below, how the CP function removes what it provisioned before: nothing
+                // inside it is missing, it is a removal (the null length of other IEs is not defined, and an Update FAR without its FAR ID
+                // is a request with a conditional IE missing)
+                if ie.data.is_empty() && NULL_LENGTH_REMOVES.contains(&f.ie_type) {
+                    continue;
+                }
                 if let Ok(inner) = parse_ies(&ie.data) {
                     check_fields(
                         name,

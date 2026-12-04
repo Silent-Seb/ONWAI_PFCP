@@ -2462,3 +2462,59 @@ fn an_association_update_replaces_what_it_carries_of_the_upf_capabilities() {
     );
     assert_eq!(caps.operator_capabilities.len(), 2);
 }
+
+#[test]
+fn the_clock_drift_control_of_the_cp_function_is_replaced_by_updates_and_stopped_by_a_null_length_ie()
+ {
+    use onwai_pfcp::msg::ClockDriftControlInformation;
+    let now = Instant::now();
+    let control = |n: u8| {
+        let mut c = ClockDriftControlInformation::new();
+        c.requested_clock_drift_information =
+            Some(RequestedClockDriftInformation::new().with(RequestedClockDriftInformation::RRTO));
+        c.time_domain_number = vec![TimeDomainNumber(n)];
+        c
+    };
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    cp.node
+        .setup_association_with(now, up.addr, |r| {
+            r.clock_drift_control_information = vec![control(1)]
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    let domains = |up: &Peer| {
+        up.node
+            .association(cp_addr_ip())
+            .unwrap()
+            .control
+            .clock_drift
+            .iter()
+            .map(|c| {
+                c.time_domain_number
+                    .first()
+                    .map_or_else(|| panic!("{c:?}"), |t| t.0)
+            })
+            .collect::<Vec<_>>()
+    };
+    fn cp_addr_ip() -> IpAddr {
+        addr(1).ip()
+    }
+    assert_eq!(domains(&up), vec![1]);
+    // an update replaces the control information of all domains
+    cp.node
+        .update_association(now, up.addr.ip(), |r| {
+            r.clock_drift_control_information = vec![control(2), control(3)]
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    assert_eq!(domains(&up), vec![2, 3]);
+    // an IE with a null length stops the reporting: it is written as a group with nothing in it
+    cp.node
+        .update_association(now, up.addr.ip(), |r| {
+            r.clock_drift_control_information = vec![ClockDriftControlInformation::new()]
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    assert!(domains(&up).is_empty());
+}
