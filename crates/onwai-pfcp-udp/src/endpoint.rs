@@ -86,7 +86,7 @@ struct Driver {
     /// More sockets, each bound to one local address, for a host with several (see [`Endpoint::bind_all`]): `(socket, is IPv6)`. Their
     /// datagrams arrive through `extra_rx`, read by one task per socket.
     extras: Vec<(Arc<UdpSocket>, bool)>,
-    extra_rx: mpsc::UnboundedReceiver<ExtraDatagram>,
+    extra_rx: mpsc::Receiver<ExtraDatagram>,
     extra_tasks: Vec<JoinHandle<()>>,
     /// The socket (0: the first, `n`: `extras[n - 1]`) the last datagram of a peer came in on: the response, and what follows, leaves from
     /// there, so its source address is the destination address of the request (clause 4.3.3).
@@ -470,7 +470,8 @@ impl Endpoint {
         };
         let local = socket.local_addr()?;
         let mut locals = vec![local];
-        let (extra_tx, extra_rx) = mpsc::unbounded_channel();
+        // bounded: a task that cannot hand its datagram over waits, and the system drops what arrives meanwhile, as it does for the first socket
+        let (extra_tx, extra_rx) = mpsc::channel(256);
         let mut extras = Vec::new();
         let mut extra_tasks = Vec::new();
         for s in sockets {
@@ -485,7 +486,7 @@ impl Endpoint {
                 loop {
                     match s.recv_from(&mut buf).await {
                         Ok((n, from)) => {
-                            if tx.send(Ok((idx, from, buf[..n].to_vec()))).is_err() {
+                            if tx.send(Ok((idx, from, buf[..n].to_vec()))).await.is_err() {
                                 return;
                             }
                         }
@@ -496,7 +497,7 @@ impl Endpoint {
                                     | std::io::ErrorKind::ConnectionReset
                             ) => {}
                         Err(e) => {
-                            let _ = tx.send(Err((idx, e)));
+                            let _ = tx.send(Err((idx, e))).await;
                             return;
                         }
                     }
