@@ -2066,6 +2066,14 @@ impl Node {
             }
         }
         self.attach_load_information(to.ip(), &mut body);
+        // a CP function may include its Recovery Time Stamp in the Session Establishment Request (clause 6.3.2.2, TS 23.007 clause 19A):
+        // the UP function can tell from it that the CP function restarted. The IE is not defined on N4mb.
+        if let Body::SessionEstablishmentRequest(r) = &mut body
+            && r.recovery_time_stamp.is_none()
+            && self.cfg.interface != Interface::N4mb
+        {
+            r.recovery_time_stamp = Some(RecoveryTimeStamp(self.cfg.recovery_time_stamp));
+        }
         let seq = self.next_seq();
         let mut msg = Message::session(seid, seq, body);
         msg.header.priority = options.priority;

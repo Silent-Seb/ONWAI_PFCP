@@ -96,3 +96,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   requests (updates, releases, session requests) from the other SMFs of the set instead of answering Cause 72 (an address that leads to another association stays with that one; at most 64 addresses).
 - **Fixed (`onwai-pfcp`), message priority:** an error response to a node related request (Cause 66, 68, 72, ...) copied the request's message priority into its header, although the header of a node related
   message has no priority (MP = 0, Figure 7.2.2.2-1). Only session related responses copy it now (clause 6.2.4.5.2).
+- **Recovery Time Stamp in Session Establishment Requests (clause 6.3.2.2):** `Node::send_session_request` of a CP function fills in its own Recovery Time Stamp when the request has none (not on N4mb, where the IE
+  does not exist), so the UP function can tell from the request that the CP function restarted (TS 23.007 clause 19A).

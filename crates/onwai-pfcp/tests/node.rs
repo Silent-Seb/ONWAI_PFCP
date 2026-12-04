@@ -1601,3 +1601,43 @@ fn a_node_related_response_never_carries_a_message_priority() {
     assert_eq!(sent[0][1], 4);
     assert_eq!(sent[0][0] & 0x02, 0, "MP flag in {:02x?}", &sent[0][..8]);
 }
+
+#[test]
+fn a_cp_function_puts_its_recovery_time_stamp_in_the_session_establishment_request() {
+    let now = Instant::now();
+    let (mut cp, up) = pair(now);
+    cp.node.drain_output();
+    cp.node
+        .send_session_request(
+            now,
+            up.addr.ip(),
+            SessionRequest::new(
+                onwai_pfcp::msg::wire::Seid(0),
+                Body::SessionEstablishmentRequest(establishment()),
+            ),
+        )
+        .unwrap();
+    let data = cp
+        .node
+        .drain_output()
+        .into_iter()
+        .find_map(|o| match o {
+            Output::Send { data, .. } => Some(data),
+            _ => None,
+        })
+        .unwrap();
+    let Some(onwai_pfcp::msg::Received::Delivered(d)) =
+        onwai_pfcp::msg::receive(&data, Interface::N4)
+            .into_iter()
+            .next()
+    else {
+        panic!("not delivered")
+    };
+    let Body::SessionEstablishmentRequest(r) = &d.message.body else {
+        panic!()
+    };
+    assert_eq!(
+        r.recovery_time_stamp,
+        Some(RecoveryTimeStamp(NtpTimestamp(0xe000_0001)))
+    );
+}
