@@ -5,6 +5,7 @@ use crate::SeqNo;
 /// Everything that can go wrong at the wire layer. Each variant maps to the handling clause 7.6 prescribes; the mapping to a Cause
 /// value and a response is done by the layer above (this crate does not know Cause values).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WireError {
     /// A read wanted `needed` octets and only `available` were left.
     Truncated { needed: usize, available: usize },

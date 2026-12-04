@@ -48,6 +48,7 @@ impl Default for HeartbeatConfig {
 
 /// Everything a [`crate::Node`] needs to know about itself.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Config {
     pub role: Role,
     /// The reference point the node's peers are on (validation of what arrives and what is sent). A node that serves several keeps one

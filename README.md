@@ -303,6 +303,13 @@ cargo deny check           # licences, advisories, sources
 Rust 1.100.0 (pinned in `rust-toolchain.toml`; it is also the minimum supported version, `rust-version` in `Cargo.toml`, so CI's build is the MSRV build).
 Property tests (`proptest`) run with `cargo test`. Fuzzing needs nightly and `cargo-fuzz`: [`fuzz/README.md`](fuzz/README.md). Tests need only loopback networking. The spec Word document is needed only to regenerate `specs/model/` (step 1).
 
+## API stability
+
+Version 0.0.1 is pre-alpha and not published, but the enums that grew with the specification and with the procedures (`Event`, `NodeError`, `Failure`, `SetupFailure`, `DownReason`, `Dropped`, `RequestKind`,
+`Error`, `Interface`, `Received`, `Discard`, `WireError`, `IeError`, ...) and the structs `Config` and `AssociationInfo` are `#[non_exhaustive]`: match them with a `_` arm and build a `Config` with
+`Config::new`. Adding a variant or a field is then not a breaking change; the CHANGELOG still lists it under **Changed**. The enums of the specification's own tables (`Body`, `MessageType` constants, the IE types)
+are generated from them and follow the specification version in `codegen/spec-source.toml`.
+
 ## Limits and risks
 
 - About 406 IE types is large. The order of the steps keeps the library round-tripping throughout via raw TLVs, and every leaf IE is checked against its own clause.

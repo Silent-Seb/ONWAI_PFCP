@@ -347,6 +347,7 @@ impl Driver {
                     SetupFailure::LimitReached => Error::Node(NodeError::AssociationLimit {
                         max: self.node.config().max_associations,
                     }),
+                    other => Error::Failed(format!("{other:?}")),
                 }),
             ),
             Event::Response {
@@ -366,6 +367,7 @@ impl Driver {
                     Failure::VersionNotSupported => Error::VersionNotSupported,
                     Failure::Unusable(c) => Error::Unusable(*c),
                     Failure::AssociationEnded => Error::AssociationEnded,
+                    other => Error::Failed(format!("{other:?}")),
                 }),
             ),
             _ => {

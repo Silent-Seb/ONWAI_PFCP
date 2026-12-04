@@ -1,5 +1,6 @@
 /// A PFCP reference point. TS 29.244 tables mark, for every message and IE, on which of these it applies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum Interface {
     /// SGW-C to SGW-U (4G CUPS).
     Sxa,

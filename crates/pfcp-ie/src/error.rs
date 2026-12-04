@@ -8,6 +8,7 @@ use pfcp_wire::WireError;
 /// that makes a *mandatory* IE unusable is "Mandatory IE incorrect" (69); an optional IE with such an error is treated as absent
 /// (clause 7.6.8). The layer that knows which IE is mandatory makes that call, not this crate.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IeError {
     /// The wire layer: a read past the end of the value (the IE is shorter than its layout) or an IE that does not fit its Length.
     Wire(WireError),

@@ -52,6 +52,7 @@ fuzz_target!(|data: &[u8]| {
                 Received::BadResponse(_)
                 | Received::VersionNotSupported { .. }
                 | Received::Discarded(_) => {}
+                _ => {}
             }
         }
     }

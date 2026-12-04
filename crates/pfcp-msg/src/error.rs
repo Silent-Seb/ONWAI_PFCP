@@ -12,6 +12,7 @@ pub struct MsgError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MsgErrorKind {
     /// A mandatory IE (clause 7.6.6) is absent.
     MissingMandatory,
@@ -67,6 +68,7 @@ impl std::error::Error for MsgError {}
 /// What was noticed about an IE that did not stop the decoding (clauses 7.6.8 to 7.6.10). The IE itself is kept in the `extra` list of
 /// its parent, byte-identical, so nothing is lost.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FindingKind {
     /// An optional or conditional IE could not be decoded: it is treated as absent (clause 7.6.8).
     Malformed(IeError),

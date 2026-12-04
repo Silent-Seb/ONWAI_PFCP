@@ -9,6 +9,7 @@ use crate::{BadRequest, Body, Ctx, Finding, Interface, Message, MessageType, Msg
 
 /// Something about a message that did not stop it from being used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Note {
     /// The SEID flag of the header does not fit the message type (`expected` is what it should be).
     SeidFlag { expected: bool },
@@ -50,6 +51,7 @@ pub struct BadResponse {
 
 /// Why a datagram or message was dropped without an answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Discard {
     /// Shorter than a header (clause 7.6.3).
     TooShort,
@@ -61,6 +63,7 @@ pub enum Discard {
 
 /// The outcome for one message of a datagram.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Received {
     /// Boxed: a message is large.
     Delivered(Box<Delivered>),

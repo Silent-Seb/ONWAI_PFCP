@@ -30,6 +30,7 @@ pub struct RequestId(pub u64);
 
 /// A request this node sent and waits for the answer to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum RequestKind {
     Heartbeat,
     AssociationSetup,
@@ -53,6 +54,7 @@ pub struct PeerFeatures {
 
 /// What the node knows about an established association.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AssociationInfo {
     /// Where requests to the peer go: its IP address and the PFCP port.
     pub peer: SocketAddr,
@@ -72,6 +74,7 @@ pub struct AssociationInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DownReason {
     /// The CP function released it and we are the UP function (clause 6.2.8.3).
     ReleasedByPeer,
@@ -89,6 +92,7 @@ pub enum DownReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SetupFailure {
     /// The peer answered with a rejecting Cause.
     Rejected(Cause),
@@ -103,6 +107,7 @@ pub enum SetupFailure {
 
 /// Why a request we sent did not get a usable answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Failure {
     TimedOut,
     VersionNotSupported,
@@ -115,6 +120,7 @@ pub enum Failure {
 
 /// Something the application should know or do.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Event {
     /// An association is established (either side initiated it). `replaced_existing`: an association with the same Node ID existed and was
     /// overwritten; the PFCP sessions of it are to be kept only if `session_retention_requested` (the request had a PFCP Session
@@ -237,6 +243,7 @@ pub enum Event {
 
 /// Why a message was dropped ([`Event::Discarded`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Dropped {
     Message(Discard),
     /// A message type that this role does not receive (clause 7.6.5).
@@ -265,6 +272,7 @@ pub enum Output {
 
 /// Why the application's request could not be carried out.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum NodeError {
     /// No association with that peer (and the call needs one).
     NoAssociation(IpAddr),
@@ -1222,16 +1230,17 @@ impl Node {
                     );
                 }
                 Received::RejectedResponse(r) => self.on_rejected_response(from, r),
-                Received::VersionNotSupported { seq, .. } => {
-                    if let Some(seq) = seq {
-                        let m = Message::version_not_supported(seq);
-                        self.send(from, &m);
-                    }
+                Received::VersionNotSupported { seq: Some(seq), .. } => {
+                    let m = Message::version_not_supported(seq);
+                    self.send(from, &m);
                 }
+                Received::VersionNotSupported { seq: None, .. } => {}
                 Received::Discarded(why) => self.event(Event::Discarded {
                     from,
                     why: Dropped::Message(why),
                 }),
+                // an outcome of `receive` that this node does not know (the enum can grow): nothing to do with it
+                _ => {}
             }
         }
     }

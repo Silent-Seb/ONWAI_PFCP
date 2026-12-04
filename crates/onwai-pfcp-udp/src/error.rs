@@ -3,6 +3,7 @@ use onwai_pfcp::msg::ie::Cause;
 
 /// Why a request of the [`crate::Endpoint`] did not end with a response.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// The node refused the request (no association, wrong role, throttled, invalid message, ...).
     Node(NodeError),
@@ -16,6 +17,8 @@ pub enum Error {
     AssociationEnded,
     /// An Association Setup Request was answered with a rejecting Cause.
     Rejected(Cause),
+    /// A failure that this version of the endpoint does not know (the node's failure enums can grow); the text is its `Debug` form.
+    Failed(String),
     /// The endpoint has been shut down.
     Closed,
     /// The socket failed.
@@ -31,6 +34,7 @@ impl core::fmt::Display for Error {
             Error::Unusable(c) => write!(f, "unusable response ({c:?})"),
             Error::AssociationEnded => write!(f, "the association with the peer ended meanwhile"),
             Error::Rejected(c) => write!(f, "rejected ({c:?})"),
+            Error::Failed(what) => write!(f, "the request failed: {what}"),
             Error::Closed => write!(f, "the endpoint is closed"),
             Error::Io(e) => write!(f, "{e}"),
         }

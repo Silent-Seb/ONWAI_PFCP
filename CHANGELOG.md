@@ -130,3 +130,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   them and `Endpoint::set_event_limits` changes the limits.
 - **Source address of responses (clause 4.3.3):** `Endpoint::bind_all` / `from_sockets` run one node on one socket per local address; a response, and every later message to the same peer, leaves from the socket the peer's
   last datagram came in on, so its source address is the destination address of the request (a wildcard socket leaves the choice to the system). `Endpoint::local_addrs` lists the addresses.
+- **API stability:** the enums that grew again and again are `#[non_exhaustive]` now (`Event`, `DownReason`, `SetupFailure`, `Failure`, `NodeError`, `Dropped`, `RequestKind`, `Inclusion` in `onwai-pfcp`; `Error` in `onwai-pfcp-udp`;
+  `Interface`, `Received`, `Discard`, `Note`, `SendError`, `MsgErrorKind`, `FindingKind` in `pfcp-msg`; `WireError`; `IeError`) and so are the structs `Config` and `AssociationInfo`: a later variant or field no longer breaks the code
+  that uses them, but a `match` on them needs a `_` arm and a `Config` is made with `Config::new` and field assignments (as before). **Changed:** new `onwai_pfcp_udp::Error::Failed(String)` for a failure that the endpoint does not know.

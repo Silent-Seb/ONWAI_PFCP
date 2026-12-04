@@ -44,6 +44,7 @@ impl Class {
 /// How often a UP function includes its Load/Overload Control Information (clauses 6.2.3.3.3 and 6.2.4.3.3: the choice is the
 /// sender's).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum Inclusion {
     /// In every message that can carry it. A receiver that already has the instance ignores it (same sequence number).
     #[default]

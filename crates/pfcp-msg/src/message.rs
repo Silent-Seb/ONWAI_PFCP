@@ -29,6 +29,7 @@ pub struct Message {
 
 /// Why a message could not be sent as asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SendError {
     /// The message could not be encoded.
     Encode(MsgError),
