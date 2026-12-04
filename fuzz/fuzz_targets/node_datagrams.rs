@@ -3,7 +3,10 @@
 //! does not send what its own receiver rejects).
 //!
 //! Script: records `op, …`. `0`/`1`: a datagram from peer A/B (`len:u16 BE`, then `len` octets). `2`: time passes (`secs:u8`) and the
-//! timers are run. `3`: answer the oldest open request with Cause 1. `4`: ask for an association with peer A. The first two octets of
+//! timers are run. `3`: answer the oldest open request with Cause 1. `4`: ask for an association with peer A. `5`: an Association Update
+//! towards A (flags and a graceful release period from the next two octets). `6`: release the association with A. `7`: `set_load`.
+//! `8`: `set_overload`. `9`: `clear_overload`. `10`: one or three session requests to A (SEID, priority and class from the next
+//! octets; three are sent together, which bundles them if both sides agreed). `11`: a Node Report to A. The first two octets of
 //! the input choose the role (bit 0 of the first) and the reference point, and the first octet also switches on small limits on associations and cached responses (see the code); after every step the limits hold.
 #![no_main]
 
@@ -11,9 +14,14 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use libfuzzer_sys::fuzz_target;
-use onwai_pfcp::msg::ie::{Cause, NodeId, NtpTimestamp};
-use onwai_pfcp::msg::{Interface, Received, receive};
-use onwai_pfcp::{Config, Event, Node, Output, RequestId, Role};
+use onwai_pfcp::msg::ie::{
+    Cause, GracefulReleasePeriod, NodeId, NodeReportType, NtpTimestamp, PfcpAssociationReleaseRequest,
+    TimerValue,
+};
+use onwai_pfcp::msg::wire::{Priority, Seid};
+use onwai_pfcp::msg::{Body, Interface, NodeReportRequest, Received, receive};
+use onwai_pfcp::profile::fivegs;
+use onwai_pfcp::{Class, Config, Event, Node, Output, RequestId, Role, SessionRequest};
 
 const INTERFACES: [Interface; 5] = [
     Interface::Sxa,
@@ -78,7 +86,7 @@ fuzz_target!(|data: &[u8]| {
 
     while let Some((&op, rest)) = script.split_first() {
         script = rest;
-        match op % 5 {
+        match op % 12 {
             op @ (0 | 1) => {
                 if script.len() < 2 {
                     break;
@@ -101,8 +109,79 @@ fuzz_target!(|data: &[u8]| {
                     let _ = node.respond(id, Cause::REQUEST_ACCEPTED);
                 }
             }
-            _ => {
+            4 => {
                 let _ = node.setup_association(now, peer(2));
+            }
+            5 => {
+                let (Some(&flags), Some(&grace)) = (script.first(), script.get(1)) else { break };
+                script = &script[2..];
+                let _ = node.update_association(now, peer(2).ip(), |r| {
+                    let mut f = PfcpAssociationReleaseRequest::new();
+                    for (bit, b) in [
+                        (PfcpAssociationReleaseRequest::SARR, 1),
+                        (PfcpAssociationReleaseRequest::URSS, 2),
+                    ] {
+                        if flags & b != 0 {
+                            f.insert(bit);
+                        }
+                    }
+                    if !f.is_empty() {
+                        r.pfcp_association_release_request = Some(f);
+                    }
+                    if flags & 4 != 0
+                        && let Ok(t) = TimerValue::new(flags >> 5, grace & 0x1f)
+                    {
+                        r.graceful_release_period = Some(GracefulReleasePeriod(t));
+                    }
+                });
+            }
+            6 => {
+                let _ = node.release_association(now, peer(2).ip());
+            }
+            7 => {
+                let Some((&m, rest)) = script.split_first() else { break };
+                script = rest;
+                let _ = node.set_load(m);
+            }
+            8 => {
+                let (Some(&reduction), Some(&secs)) = (script.first(), script.get(1)) else { break };
+                script = &script[2..];
+                node.set_overload(reduction, Duration::from_secs(u64::from(secs)), reduction & 1 != 0);
+            }
+            9 => node.clear_overload(),
+            10 => {
+                let (Some(&seid), Some(&opts)) = (script.first(), script.get(1)) else { break };
+                script = &script[2..];
+                let class = match opts & 3 {
+                    0 => Class::Low,
+                    1 => Class::Priority,
+                    _ => Class::Normal,
+                };
+                let make = |n: u8| {
+                    let mut r = SessionRequest::new(
+                        Seid(u64::from(seid.wrapping_add(n))),
+                        Body::SessionDeletionRequest(fivegs::session_deletion()),
+                    )
+                    .class(class);
+                    if opts & 4 != 0
+                        && let Ok(p) = Priority::new(opts >> 4)
+                    {
+                        r = r.priority(p);
+                    }
+                    r
+                };
+                if opts & 8 != 0 {
+                    let _ = node.send_session_requests(now, peer(2).ip(), vec![make(0), make(1), make(2)]);
+                } else {
+                    let _ = node.send_session_request(now, peer(2).ip(), make(0));
+                }
+            }
+            _ => {
+                let report = NodeReportRequest::new(
+                    NodeId::Ipv4([10, 0, 0, 1].into()),
+                    NodeReportType::new().with(NodeReportType::UPFR),
+                );
+                let _ = node.send_node_report(now, peer(2).ip(), report);
             }
         }
         step(&mut node, &mut open);
