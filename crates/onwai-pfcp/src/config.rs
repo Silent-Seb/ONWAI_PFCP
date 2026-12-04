@@ -69,7 +69,8 @@ pub struct Config {
     /// `(1 + n1) × t1` after the first transmission. Default 3.
     pub n1: u32,
     /// How long the response to a request is kept to answer retransmissions of that request again instead of processing them twice
-    /// (clause 6.4). Set it above `(1 + n1) × t1` of the peers. It is also how long the application has to answer a request that an
+    /// (clause 6.4). Set it above `(1 + n1) × t1` of the peers; the node never keeps a response for less than its own `(1 + n1) × t1`, whatever
+    /// is set here. It is also how long the application has to answer a request that an
     /// event delivered with an id ([`crate::Node::respond`], [`crate::Node::respond_session`]): after that the request is forgotten, so a
     /// request nobody answers does not stay in memory. Default 30 s.
     pub response_cache_ttl: Duration,
@@ -93,6 +94,13 @@ pub struct Config {
     /// response has to come from the port the request was sent to (clause 4.2.3). Set it to `false` for a peer that answers from another
     /// port (a violation of clause 4.2.3): only the IP address is compared then. Default `true`.
     pub match_response_port: bool,
+    /// How many requests may wait for the application's answer at once (node report, session set and session related requests that an
+    /// event delivered with a [`crate::RequestId`]). One more is answered with Cause 75 and reported as
+    /// [`crate::Dropped::Busy`]. Default 10 000 (ours); `usize::MAX` means no cap.
+    pub max_deferred_requests: usize,
+    /// How many Application Identifiers a UP function stores PFDs for. A PFD Management Request that would exceed it is answered with
+    /// Cause 75 and changes nothing. Default 10 000 (ours); `usize::MAX` means no cap.
+    pub max_pfd_applications: usize,
     /// The largest UDP payload of bundled messages (clause 6.5); bundles are split to fit. Default 1400 octets.
     pub max_bundle_len: usize,
     /// How a UP function includes its Load/Overload Control Information (clauses 6.2.3.3.3 and 6.2.4.3.3).
@@ -141,6 +149,8 @@ impl Config {
             max_associations: 1024,
             max_cached_responses: 10_000,
             match_response_port: true,
+            max_deferred_requests: 10_000,
+            max_pfd_applications: 10_000,
             max_bundle_len: 1400,
             load_inclusion: crate::Inclusion::default(),
             load_min_step: 5,

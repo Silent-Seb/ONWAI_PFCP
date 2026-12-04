@@ -1769,3 +1769,135 @@ fn a_cp_function_sends_its_smf_set_in_the_association_setup_messages() {
     assert_eq!(info.smf_set_id, Some(SmfSetId(set)));
     assert_eq!(info.alternative_smf_ips, vec![alt]);
 }
+
+fn node_report_datagram(seq: u32) -> Vec<u8> {
+    Message::node(
+        SeqNo::new(seq).unwrap(),
+        Body::NodeReportRequest(NodeReportRequest::new(
+            node_id(2),
+            NodeReportType::new().with(NodeReportType::UPFR),
+        )),
+    )
+    .encode()
+    .unwrap()
+}
+
+fn sent_types(out: &[Output]) -> Vec<(u8, u8)> {
+    out.iter()
+        .filter_map(|o| match o {
+            Output::Send { data, .. } => {
+                // message type and, for a response, the Cause (the first IE of a Node Report Response after its Node ID is not at a fixed
+                // place, so only the type is returned with 0)
+                Some((data[1], 0))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn only_so_many_requests_wait_for_the_application_at_once() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| c.max_deferred_requests = 1);
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    setup_from(now, &mut cp, &mut up);
+    cp.take();
+    cp.node
+        .handle_datagram(now, up.addr, &node_report_datagram(10));
+    let first = cp.node.drain_output();
+    assert!(
+        first
+            .iter()
+            .any(|o| matches!(o, Output::Event(Event::NodeReport { .. }))),
+        "{first:?}"
+    );
+    // the second finds the application busy: answered with Cause 75, not delivered
+    cp.node
+        .handle_datagram(now, up.addr, &node_report_datagram(11));
+    let second = cp.node.drain_output();
+    assert!(
+        !second
+            .iter()
+            .any(|o| matches!(o, Output::Event(Event::NodeReport { .. })))
+    );
+    assert!(second.iter().any(|o| matches!(
+        o,
+        Output::Event(Event::Discarded {
+            why: Dropped::Busy(12),
+            ..
+        })
+    )));
+    assert_eq!(sent_types(&second), vec![(13, 0)]);
+}
+
+#[test]
+fn a_pfd_management_request_beyond_the_limit_changes_nothing() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| c.max_pfd_applications = 1);
+    setup_from(now, &mut cp, &mut up);
+    let app = |id: &[u8]| {
+        let mut a = ApplicationIdPfds::new();
+        a.application_id = Some(ApplicationId(id.to_vec()));
+        let mut ctx = PfdContext::new();
+        ctx.pfd_contents.push(PfdContents {
+            url: Some(b"http://x".to_vec()),
+            ..Default::default()
+        });
+        a.pfd_context.push(ctx);
+        a
+    };
+    cp.node
+        .provision_pfds(now, up.addr.ip(), vec![app(b"one")])
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    assert_eq!(up.node.pfds().len(), 1);
+    cp.take();
+    cp.node
+        .provision_pfds(now, up.addr.ip(), vec![app(b"one"), app(b"two")])
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    assert_eq!(
+        up.node.pfds().len(),
+        1,
+        "the refused request changed nothing"
+    );
+    assert!(up.node.pfds().get(b"two").is_none());
+    // the CP function sees the refusal as the response it is
+    assert!(cp.take().iter().any(|e| matches!(
+        e,
+        Event::Response {
+            kind: RequestKind::PfdManagement,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn a_response_is_kept_at_least_as_long_as_our_own_retransmissions_last() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| {
+        c.response_cache_ttl = Duration::from_secs(1);
+        c.t1 = Duration::from_secs(5);
+        c.n1 = 3;
+    });
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    setup_from(now, &mut cp, &mut up);
+    cp.take();
+    up.node
+        .send_node_report(
+            now,
+            cp.addr.ip(),
+            NodeReportRequest::new(node_id(2), NodeReportType::new().with(NodeReportType::UPFR)),
+        )
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    let id = find(&cp.take(), |e| match e {
+        Event::NodeReport { id, .. } => Some(*id),
+        _ => None,
+    })
+    .unwrap();
+    // 1 s ttl, but (1 + 3) × 5 s of retransmissions: after 10 s the request is still there to be answered
+    cp.node.handle_timeout(now + Duration::from_secs(10));
+    assert!(cp.node.respond(id, Cause::REQUEST_ACCEPTED).is_ok());
+}

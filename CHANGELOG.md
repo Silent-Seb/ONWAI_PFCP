@@ -106,3 +106,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   (Sxa has the BAR, Sxb has PFD management and the QER/URR content). The new variant accepts what Sxa or Sxb defines and requires a mandatory IE only where both define it. **Changed:**
   `Interface::index()` is replaced by `applies_in` / `applies_everywhere_in` (the combined interface has no single position); `Interface::ALL` still lists the five reference points; new enum variant. The
   fuzz targets run it too.
+- **More limits (ours):** `Config::max_pfd_applications` (default 10 000: a PFD Management Request beyond it is answered with Cause 75 and changes nothing) and `Config::max_deferred_requests` (default 10 000: one more
+  request that waits for the application is answered with Cause 75, `Dropped::Busy`). A response is also kept at least `(1 + n1) × t1` of our own whatever `response_cache_ttl` says, so a short setting cannot make
+  a retransmission of ours be processed twice. **Changed:** new `Config` fields, new `Dropped` variant.

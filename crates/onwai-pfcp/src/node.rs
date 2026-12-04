@@ -241,6 +241,9 @@ pub enum Dropped {
     Message(Discard),
     /// A message type that this role does not receive (clause 7.6.5).
     Direction(u8),
+    /// A request (its message type) that was refused with Cause 75 because a limit is reached: [`Config::max_deferred_requests`] or
+    /// [`Config::max_pfd_applications`].
+    Busy(u8),
     /// A response without a matching request (clause 7.6.5): late, duplicated or unsolicited.
     UnexpectedResponse(u8),
     /// A Heartbeat with a Recovery Time Stamp older than the stored one (TS 23.007 clause 19A).
@@ -583,7 +586,7 @@ impl Node {
             Cached {
                 wire: data.to_vec(),
                 fingerprint,
-                expires: after(now, self.cfg.response_cache_ttl),
+                expires: after(now, self.cache_ttl()),
             },
         );
     }
@@ -1088,7 +1091,27 @@ impl Node {
         Ok(())
     }
 
-    fn defer(&mut self, now: Instant, from: SocketAddr, header: Header) -> RequestId {
+    /// How long a response is kept and a request may wait for the application: [`Config::response_cache_ttl`], but never less than our own
+    /// retransmission horizon `(1 + N1) × T1`, since a peer that retransmits like us is silent only after that.
+    fn cache_ttl(&self) -> Duration {
+        let horizon = self.cfg.t1.saturating_mul(self.cfg.n1.saturating_add(1));
+        self.cfg.response_cache_ttl.max(horizon)
+    }
+
+    /// Refuse a request because a limit is reached (Cause 75).
+    fn busy(&mut self, from: SocketAddr, header: &Header) {
+        self.reply_with(from, header, Cause::NO_RESOURCES_AVAILABLE, None);
+        self.event(Event::Discarded {
+            from,
+            why: Dropped::Busy(header.message_type),
+        });
+    }
+
+    /// Keep a request that waits for the application's answer; `None` if [`Config::max_deferred_requests`] are waiting already.
+    fn defer(&mut self, now: Instant, from: SocketAddr, header: Header) -> Option<RequestId> {
+        if self.deferred.len() >= self.cfg.max_deferred_requests {
+            return None;
+        }
         let id = RequestId(self.next_id);
         self.next_id += 1;
         let fingerprint = self.answering.as_ref().and_then(|a| a.fingerprint.clone());
@@ -1098,10 +1121,10 @@ impl Node {
                 from,
                 header,
                 fingerprint,
-                expires: after(now, self.cfg.response_cache_ttl),
+                expires: after(now, self.cache_ttl()),
             },
         );
-        id
+        Some(id)
     }
 
     // ---- input ----
@@ -1281,6 +1304,12 @@ impl Node {
                         self.on_release_request(from, header, r, idx)
                     }
                     Body::PfdManagementRequest(r) => {
+                        if self.pfds.would_hold(&r.application_id_pfds)
+                            > self.cfg.max_pfd_applications
+                        {
+                            self.busy(from, &header);
+                            return;
+                        }
                         let changed = self.pfds.apply(&r.application_id_pfds);
                         let mut resp = PfdManagementResponse::new();
                         resp.cause = Some(Cause::REQUEST_ACCEPTED);
@@ -1292,7 +1321,10 @@ impl Node {
                         });
                     }
                     Body::NodeReportRequest(r) => {
-                        let id = self.defer(now, from, header);
+                        let Some(id) = self.defer(now, from, header) else {
+                            self.busy(from, &header);
+                            return;
+                        };
                         self.event(Event::NodeReport {
                             id,
                             peer,
@@ -1300,7 +1332,10 @@ impl Node {
                         });
                     }
                     Body::SessionSetDeletionRequest(r) => {
-                        let id = self.defer(now, from, header);
+                        let Some(id) = self.defer(now, from, header) else {
+                            self.busy(from, &header);
+                            return;
+                        };
                         self.event(Event::SessionSetDeletion {
                             id,
                             peer,
@@ -1308,7 +1343,10 @@ impl Node {
                         });
                     }
                     Body::SessionSetModificationRequest(r) => {
-                        let id = self.defer(now, from, header);
+                        let Some(id) = self.defer(now, from, header) else {
+                            self.busy(from, &header);
+                            return;
+                        };
                         self.event(Event::SessionSetModification {
                             id,
                             peer,
@@ -1359,7 +1397,10 @@ impl Node {
                         }
                         self.scan_load(now, idx, &d.message.body);
                         if is_request(t) {
-                            let id = self.defer(now, from, header);
+                            let Some(id) = self.defer(now, from, header) else {
+                                self.busy(from, &header);
+                                return;
+                            };
                             self.event(Event::Session {
                                 id: Some(id),
                                 peer,

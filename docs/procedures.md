@@ -58,7 +58,7 @@ response with Cause 75 "No resources available" and the application gets `Event:
 replaces it and is never refused; our own `setup_association` towards one more peer fails at once with `NodeError::AssociationLimit` (through the endpoint:
 `Error::Node(..)`), and if several setups were under way and the limit is reached before an answer comes, the answer ends in `AssociationSetupFailed(LimitReached)`.
 `Config::max_cached_responses` (default 10 000) caps the response cache: when it is full the entry kept longest is dropped, and a retransmission of that request is then
-processed again as if it were new (`Node::cached_responses` shows the number). `usize::MAX` switches a cap off. The defaults are ours. The PFD store is not capped; the endpoint's event queue only
+processed again as if it were new (`Node::cached_responses` shows the number). `usize::MAX` switches a cap off. The defaults are ours. The PFD store and the requests waiting for the application are capped too (`max_pfd_applications`, `max_deferred_requests`: Cause 75, `Dropped::Busy`); the endpoint's event queue only
 drops noise events (discarded datagrams, findings, duplicates) past 4096 waiting ones.
 
 **Requests the application owes an answer to.** A request delivered with a `RequestId` (Node Report, Session Set Deletion/Modification, session requests) is kept
