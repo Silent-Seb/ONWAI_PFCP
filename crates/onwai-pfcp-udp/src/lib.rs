@@ -29,6 +29,10 @@
 //! One endpoint is one [`Interface`](onwai_pfcp::msg::Interface) and one [`Role`](onwai_pfcp::Role); peers are identified by IP address
 //! (see `onwai-pfcp`). The socket may be IPv4 or IPv6; on a socket bound to `[::]` that also carries IPv4 (dual stack, the Linux default)
 //! IPv4 peers are addressed and reported as plain IPv4 addresses, not as `::ffff:a.b.c.d`.
+//!
+//! A response leaves from the socket, and the kernel chooses its source address. Clause 4.3.3 wants the destination address of the request
+//! there; the two differ only on a host with several addresses when the socket is bound to a wildcard address (reading the destination
+//! of a datagram needs `IP_PKTINFO`, which needs `unsafe`). Bind to the address the peers use.
 
 mod endpoint;
 mod error;

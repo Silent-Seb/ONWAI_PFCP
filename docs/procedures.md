@@ -33,8 +33,10 @@ loop {
 
 Rules that apply to every message: a message that makes no sense in its direction (clause 7.6.5) is dropped (`Discarded(Direction)`); a
 datagram of another PFCP version is answered with a Version Not Supported Response (7.6.2); malformed requests are answered as clause 7.6
-says (see `pfcp_msg::receive`); responses are matched to requests by peer IP address and sequence number, others are dropped
-(`Discarded(UnexpectedResponse)`).
+says (see `pfcp_msg::receive`); responses are matched to requests by peer IP address, sequence number and message type (the type after the request's; a Version Not Supported
+Response fits any request), others are dropped (`Discarded(UnexpectedResponse)`). When the association with a peer ends (path failure, restart,
+release, graceful-release or URSS timer) every request still waiting for its response ends with `Event::RequestFailed` and
+`Failure::AssociationEnded`; an Association Setup under way is kept.
 
 ## Reliability (step 10)
 
@@ -85,7 +87,7 @@ bundling, priority). The UP function receives `Event::Session { id: Some(id), de
 `Node::respond_session(id, remote_seid, response_body)`; the CP function receives the answer as `Event::Response { kind: Session(request type) }`.
 A response of the wrong type is refused (`NodeError::WrongResponse`) and the request stays open; an invalid one (per-interface tables) gives
 `NodeError::Send` and also stays open. A retransmission of the request gets the same response octets. Responses are matched to requests by peer
-IP address and sequence number, as clause 6.4 says; the SEID in the header is for the application to check.
+IP address, sequence number and message type, as clauses 6.4 and 7.6.5 say; the SEID in the header is for the application to check.
 
 **Builders** (`onwai_pfcp::profile`, state-free, they return the generated structs to be completed): `rules` (GTP-U tunnel PDR, downlink PDR with
 the UE address as destination, forwarding / buffering FAR, QER, volume URR, `update_downlink_far`), `eps` (`sxa_session_establishment` for the

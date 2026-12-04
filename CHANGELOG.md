@@ -79,3 +79,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   (`Error::AssociationEnded` in `onwai-pfcp-udp`); an Association Setup under way is kept, it is how the association is made again. A response is also matched to its request by message
   type, not only by peer and sequence number: a response of another type is `Dropped::UnexpectedResponse` and the request keeps waiting (clause 7.6.5). **Changed:** new `Failure` variant and
   new `Error` variant (matches need an arm).
+- **`onwai-pfcp-udp`:** when the socket fails with an unexpected error the futures still waiting end with `Error::Io` (they ended with `Error::Closed` and the cause was lost). The README and
+  the crate docs say that the source address of a response is chosen by the kernel (clause 4.3.3 asks for the request's destination address; only a difference on multihomed hosts with a wildcard socket).

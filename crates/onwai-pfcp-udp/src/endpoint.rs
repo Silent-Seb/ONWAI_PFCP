@@ -96,6 +96,8 @@ fn to_wire(socket_is_v6: bool, to: SocketAddr) -> SocketAddr {
 impl Driver {
     async fn run(mut self) {
         let mut buf = vec![0u8; 65_536];
+        // why the socket stopped working, if it did: the futures still waiting are told
+        let mut failure: Option<std::io::Error> = None;
         loop {
             self.flush().await;
             let deadline = self.node.poll_timeout();
@@ -115,7 +117,10 @@ impl Driver {
                     }
                     // an ICMP error from an earlier send, no datagram
                     Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::ConnectionReset) => {}
-                    Err(_) => break,
+                    Err(e) => {
+                        failure = Some(e);
+                        break;
+                    }
                 },
                 command = self.commands.recv() => match command {
                     Some(c) => self.command(c),
@@ -124,9 +129,12 @@ impl Driver {
                 () = &mut sleep, if deadline.is_some() => self.node.handle_timeout(now()),
             }
         }
-        // the futures still waiting learn that the endpoint is gone
+        // the futures still waiting learn that the endpoint is gone, and why if the socket failed
         for (_, w) in self.waiters.drain(..) {
-            let _ = w.send(Err(Error::Closed));
+            let _ = w.send(Err(match &failure {
+                Some(e) => Error::Io(std::io::Error::new(e.kind(), e.to_string())),
+                None => Error::Closed,
+            }));
         }
     }
 
