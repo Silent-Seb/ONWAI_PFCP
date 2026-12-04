@@ -51,6 +51,14 @@ the peers) under (peer address and port, sequence number, request type). The sam
 (`answered: false`). The kept request is compared with the new one: a *different* request with the same sequence number (a peer that restarted
 and counts from 1 again) is processed. The cache is pruned whenever the node is called; it adds no timer to `poll_timeout`.
 
+**Limits on state.** `Config::max_associations` (default 1024) caps the associations: an Association Setup Request from a peer that would be one more gets the
+response with Cause 75 "No resources available" and the application gets `Event::AssociationRefused`; a peer that already has an association (same IP address or Node ID)
+replaces it and is never refused; our own `setup_association` towards one more peer fails at once with `NodeError::AssociationLimit` (through the endpoint:
+`Error::Node(..)`), and if several setups were under way and the limit is reached before an answer comes, the answer ends in `AssociationSetupFailed(LimitReached)`.
+`Config::max_cached_responses` (default 10 000) caps the response cache: when it is full the entry kept longest is dropped, and a retransmission of that request is then
+processed again as if it were new (`Node::cached_responses` shows the number). `usize::MAX` switches a cap off. The defaults are ours. The PFD store and the event queue
+of the endpoint are not capped.
+
 **Requests the application owes an answer to.** A request delivered with a `RequestId` (Node Report, Session Set Deletion/Modification, session requests) is kept
 until the application answers it, for at most `response_cache_ttl` after it arrived (the peer has stopped retransmitting by then) and not beyond the end of the
 peer's association. `respond` / `respond_session` after that return `NodeError::UnknownRequest`. Without this a request that nobody answers would stay in memory.

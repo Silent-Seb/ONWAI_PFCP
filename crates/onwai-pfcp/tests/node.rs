@@ -971,3 +971,142 @@ fn requests_waiting_for_an_answer_end_with_the_association_of_their_peer() {
     // nothing goes out to a peer that has no association with us any more
     assert!(cp.node.drain_output().is_empty());
 }
+
+fn setup_from(now: Instant, cp: &mut Peer, up: &mut Peer) {
+    cp.node.setup_association(now, up.addr).unwrap();
+    settle(now, cp, up);
+}
+
+#[test]
+fn the_association_limit_refuses_one_more_peer_but_not_a_peer_that_is_already_there() {
+    let now = Instant::now();
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| c.max_associations = 2);
+    let mut cp1 = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut cp3 = Peer::new(3, Role::ControlPlane, 1, |_| {});
+    let mut cp4 = Peer::new(4, Role::ControlPlane, 1, |_| {});
+    setup_from(now, &mut cp1, &mut up);
+    setup_from(now, &mut cp3, &mut up);
+    assert_eq!(up.node.associations().count(), 2);
+    up.take();
+
+    // a third peer is answered with Cause 75, the application is told, nothing is stored
+    setup_from(now, &mut cp4, &mut up);
+    assert_eq!(up.node.associations().count(), 2);
+    assert!(up.node.association(cp4.addr.ip()).is_none());
+    let ev = up.take();
+    assert!(
+        ev.iter().any(|e| matches!(e, Event::AssociationRefused { peer, node_id } if peer.ip() == cp4.addr.ip() && *node_id == self::node_id(4))),
+        "{ev:?}"
+    );
+    assert!(
+        cp4.take().iter().any(|e| matches!(e, Event::AssociationSetupFailed { reason: SetupFailure::Rejected(c), .. } if *c == Cause::NO_RESOURCES_AVAILABLE))
+    );
+
+    // a peer that has an association is not "one more": it replaces it (here: a restart of the CP function with the same address)
+    setup_from(now, &mut cp1, &mut up);
+    assert_eq!(up.node.associations().count(), 2);
+    assert!(up.take().iter().any(|e| matches!(
+        e,
+        Event::AssociationUp {
+            replaced_existing: true,
+            ..
+        }
+    )));
+
+    // room again once one association ends
+    cp3.node.release_association(now, up.addr.ip()).unwrap();
+    settle(now, &mut cp3, &mut up);
+    up.take();
+    setup_from(now, &mut cp4, &mut up);
+    assert!(up.node.association(cp4.addr.ip()).is_some());
+}
+
+#[test]
+fn our_own_setup_towards_one_peer_too_many_is_refused_at_once() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| c.max_associations = 1);
+    let mut up2 = Peer::new(2, Role::UserPlane, 1, |_| {});
+    setup_from(now, &mut cp, &mut up2);
+    let up3 = addr(3);
+    assert_eq!(
+        cp.node.setup_association(now, up3).unwrap_err(),
+        NodeError::AssociationLimit { max: 1 }
+    );
+    assert!(cp.node.drain_output().is_empty(), "nothing was sent");
+    // the peer we have is not one more
+    assert!(cp.node.setup_association(now, up2.addr).is_ok());
+}
+
+#[test]
+fn the_response_cache_drops_the_entry_that_was_kept_longest_when_it_is_full() {
+    use onwai_pfcp::msg::HeartbeatRequest;
+    let now = Instant::now();
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| c.max_cached_responses = 3);
+    let from = addr(9);
+    let heartbeat = |n: u32| {
+        Message::node(
+            SeqNo::new(n).unwrap(),
+            Body::HeartbeatRequest(HeartbeatRequest::new(RecoveryTimeStamp(NtpTimestamp(
+                0xe000_0001,
+            )))),
+        )
+        .encode()
+        .unwrap()
+    };
+    for n in 1..=10 {
+        up.node
+            .handle_datagram(now + Duration::from_millis(n.into()), from, &heartbeat(n));
+        assert!(
+            up.node.cached_responses() <= 3,
+            "{} entries after {n}",
+            up.node.cached_responses()
+        );
+    }
+    assert_eq!(up.node.cached_responses(), 3);
+    up.node.drain_output();
+
+    // the newest is still known: a retransmission is answered from the cache
+    up.node
+        .handle_datagram(now + Duration::from_millis(11), from, &heartbeat(10));
+    let ev: Vec<_> = up
+        .node
+        .drain_output()
+        .into_iter()
+        .filter_map(|o| match o {
+            Output::Event(e) => Some(e),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        ev.iter()
+            .any(|e| matches!(e, Event::DuplicateRequest { answered: true, .. })),
+        "{ev:?}"
+    );
+    // the oldest was dropped: the same request is handled again, as a new one
+    up.node
+        .handle_datagram(now + Duration::from_millis(12), from, &heartbeat(1));
+    let ev: Vec<_> = up
+        .node
+        .drain_output()
+        .into_iter()
+        .filter_map(|o| match o {
+            Output::Event(e) => Some(e),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !ev.iter()
+            .any(|e| matches!(e, Event::DuplicateRequest { .. })),
+        "{ev:?}"
+    );
+    assert!(up.node.cached_responses() <= 3);
+
+    // a cap of 0 keeps nothing
+    let mut none = Peer::new(2, Role::UserPlane, 1, |c| c.max_cached_responses = 0);
+    none.node.handle_datagram(now, from, &heartbeat(1));
+    assert_eq!(none.node.cached_responses(), 0);
+    assert!(
+        !none.node.drain_output().is_empty(),
+        "the request is answered all the same"
+    );
+}

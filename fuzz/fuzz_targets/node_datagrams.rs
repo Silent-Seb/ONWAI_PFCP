@@ -4,7 +4,7 @@
 //!
 //! Script: records `op, …`. `0`/`1`: a datagram from peer A/B (`len:u16 BE`, then `len` octets). `2`: time passes (`secs:u8`) and the
 //! timers are run. `3`: answer the oldest open request with Cause 1. `4`: ask for an association with peer A. The first two octets of
-//! the input choose the role and the reference point.
+//! the input choose the role (bit 0 of the first) and the reference point, and the first octet also switches on small limits on associations and cached responses (see the code); after every step the limits hold.
 #![no_main]
 
 use std::net::{IpAddr, SocketAddr};
@@ -35,12 +35,20 @@ fuzz_target!(|data: &[u8]| {
     let interface = INTERFACES[usize::from(data[1]) % INTERFACES.len()];
     let mut script = &data[2..];
 
-    let mut node = Node::new(Config::new(
+    let mut cfg = Config::new(
         role,
         interface,
         NodeId::Ipv4([10, 0, 0, 1].into()),
         NtpTimestamp(0xe000_0000),
-    ));
+    );
+    // small limits (bit 1: on associations, 1 to 4; bit 2: on cached responses, 0 to 7) so that the refusal and the eviction are reached
+    if data[0] & 2 != 0 {
+        cfg.max_associations = 1 + usize::from(data[0] >> 2 & 3);
+    }
+    if data[0] & 16 != 0 {
+        cfg.max_cached_responses = usize::from(data[0] >> 5 & 7);
+    }
+    let mut node = Node::new(cfg);
     let mut now = Instant::now();
     let mut open: Vec<RequestId> = Vec::new();
 
@@ -64,6 +72,8 @@ fuzz_target!(|data: &[u8]| {
                 Output::Event(_) => {}
             }
         }
+        assert!(node.cached_responses() <= node.config().max_cached_responses);
+        assert!(node.associations().count() <= node.config().max_associations);
     };
 
     while let Some((&op, rest)) = script.split_first() {

@@ -72,6 +72,17 @@ pub struct Config {
     /// event delivered with an id ([`crate::Node::respond`], [`crate::Node::respond_session`]): after that the request is forgotten, so a
     /// request nobody answers does not stay in memory. Default 30 s.
     pub response_cache_ttl: Duration,
+    /// The most associations the node keeps at the same time. An Association Setup Request from a peer that would be one more is
+    /// answered with Cause 75 "No resources available" (and reported as [`crate::Event::AssociationRefused`]); our own setup towards
+    /// one more peer fails with [`crate::NodeError::AssociationLimit`]. A peer that already has an association (same IP address or
+    /// Node ID) replaces it and is never refused. PFCP has no authentication of its own, so without a cap any source address that
+    /// sends a valid Association Setup Request would get an entry. Default 1024 (ours; set it to what your deployment has, with room
+    /// for growth); `usize::MAX` means no cap.
+    pub max_associations: usize,
+    /// The most responses the node keeps to answer retransmissions ([`Config::response_cache_ttl`]). When the cache is full the entry
+    /// that was kept longest is dropped to make room: a retransmission of the request it answered is then processed again, as if it
+    /// were new. Default 10 000 (ours; one entry is a response of a few hundred octets); `usize::MAX` means no cap.
+    pub max_cached_responses: usize,
     /// The largest UDP payload of bundled messages (clause 6.5); bundles are split to fit. Default 1400 octets.
     pub max_bundle_len: usize,
     /// How a UP function includes its Load/Overload Control Information (clauses 6.2.3.3.3 and 6.2.4.3.3).
@@ -110,6 +121,8 @@ impl Config {
             t1: Duration::from_secs(3),
             n1: 3,
             response_cache_ttl: Duration::from_secs(30),
+            max_associations: 1024,
+            max_cached_responses: 10_000,
             max_bundle_len: 1400,
             load_inclusion: crate::Inclusion::default(),
             load_min_step: 5,

@@ -156,6 +156,9 @@ impl Driver {
                     SetupFailure::TimedOut => Error::TimedOut,
                     SetupFailure::VersionNotSupported => Error::VersionNotSupported,
                     SetupFailure::Unusable(c) => Error::Unusable(*c),
+                    SetupFailure::LimitReached => Error::Node(NodeError::AssociationLimit {
+                        max: self.node.config().max_associations,
+                    }),
                 }),
             ),
             Event::Response {

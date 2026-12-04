@@ -307,11 +307,13 @@ Property tests (`proptest`) run with `cargo test`. Fuzzing needs nightly and `ca
 
 - About 406 IE types is large. The order of the steps keeps the library round-tripping throughout via raw TLVs, and every leaf IE is checked against its own clause.
 - Conditional presence and state-dependent errors are out of reach of a stateless codec (see Error handling).
-- **State is not capped.** PFCP has no authentication of its own: any source address that sends a valid Association Setup gets an association, and every request that is
-  answered is kept for `response_cache_ttl` to answer its retransmissions. The library bounds the *age* of what it keeps (cached responses, requests waiting for
-  the application's answer, and a peer's pending requests when its association ends) but not the *number*. Run it where only your own nodes can reach port 8805 (network
-  separation or IPsec, outside this library), or count `Event::AssociationUp` and the sessions yourself. A cap on the number of
-  associations and cached responses is a possible addition; none exists. The event queue of `onwai-pfcp-udp` is unbounded as well: drain it.
+- **What bounds the state.** PFCP has no authentication of its own: any source address that sends a valid Association Setup would get an association, and every request
+  that is answered is kept to answer its retransmissions. The node therefore caps the number of associations (`Config::max_associations`, default 1024: one more peer is
+  answered with Cause 75 and reported as `Event::AssociationRefused`) and of cached responses (`Config::max_cached_responses`, default 10 000: the oldest entry is dropped, so a
+  retransmission of its request is processed again), and bounds the age of what it keeps (cached responses and requests waiting for the application's answer, both by
+  `response_cache_ttl`; a peer's pending requests end with its association). The defaults are ours. A cap is not authentication: a flood of Association Setups from forged
+  addresses can still fill the table and keep real peers out, so run it where only your own nodes can reach port 8805 (network separation or IPsec, outside this library).
+  **Not capped:** the PFDs a UP function stores per application, and the event queue of `onwai-pfcp-udp` (drain it).
 - No real PFCP capture from a field implementation is in the repository: scapy and Wireshark are independent readers and writers, but not the field. Real 4G CUPS and 5G N4 captures from your lab are the best remaining check ([`docs/testing.md`](docs/testing.md)).
 
 ## Implementation checklist (one commit per step; tick as they land)

@@ -87,6 +87,8 @@ pub enum SetupFailure {
     VersionNotSupported,
     /// The peer's answer could not be used (Cause: what we would have answered).
     Unusable(Cause),
+    /// The peer accepted, but we are at [`Config::max_associations`] and keep no association with it.
+    LimitReached,
 }
 
 /// Why a request we sent did not get a usable answer.
@@ -112,6 +114,8 @@ pub enum Event {
         replaced_existing: bool,
         session_retention_requested: bool,
     },
+    /// An Association Setup Request was refused (Cause 75) because the node is at [`Config::max_associations`]. No association exists.
+    AssociationRefused { peer: SocketAddr, node_id: NodeId },
     /// We sent an Association Setup Request and it did not lead to an association.
     AssociationSetupFailed {
         peer: SocketAddr,
@@ -255,6 +259,8 @@ pub enum NodeError {
     /// [`Node::respond`] with an id that is not waiting: answered already, never issued, the peer's association ended meanwhile, or
     /// [`Config::response_cache_ttl`] has passed since the request arrived (the peer has stopped retransmitting it by then).
     UnknownRequest(RequestId),
+    /// The node is at [`Config::max_associations`] and the peer is not one it has an association with.
+    AssociationLimit { max: usize },
     /// The message is invalid for the interface or could not be encoded.
     Send(SendError),
     /// Not a session related request (the message type is given), which is what [`Node::send_session_request`] sends.
@@ -281,6 +287,9 @@ impl core::fmt::Display for NodeError {
             NodeError::WrongRole(r) => write!(f, "a {r:?} node does not send this message"),
             NodeError::UnknownRequest(id) => {
                 write!(f, "no request {id:?} is waiting for an answer")
+            }
+            NodeError::AssociationLimit { max } => {
+                write!(f, "the limit of {max} PFCP associations is reached")
             }
             NodeError::Send(e) => write!(f, "{e}"),
             NodeError::NotASessionRequest(t) => {
@@ -415,6 +424,11 @@ impl Node {
         }
     }
 
+    /// How many responses are kept to answer retransmissions now (at most [`Config::max_cached_responses`]).
+    pub fn cached_responses(&self) -> usize {
+        self.cache.len()
+    }
+
     pub fn config(&self) -> &Config {
         &self.cfg
     }
@@ -508,6 +522,20 @@ impl Node {
             .as_ref()
             .filter(|a| a.key == key)
             .and_then(|a| a.fingerprint.clone());
+        if self.cache.len() >= self.cfg.max_cached_responses && !self.cache.contains_key(&key) {
+            // all entries live equally long, so the one that expires first is the one that was kept longest
+            if let Some(oldest) = self
+                .cache
+                .iter()
+                .min_by_key(|(_, c)| c.expires)
+                .map(|(k, _)| *k)
+            {
+                self.cache.remove(&oldest);
+            }
+        }
+        if self.cfg.max_cached_responses == 0 {
+            return;
+        }
         self.cache.insert(
             key,
             Cached {
@@ -771,6 +799,12 @@ impl Node {
         peer: SocketAddr,
         build: impl FnOnce(&mut AssociationSetupRequest),
     ) -> Result<SeqNo, NodeError> {
+        // refuse early what the answer could not be used for (a peer we already have an association with is replaced, not added)
+        if self.assocs.len() >= self.cfg.max_associations && self.assoc_idx(peer.ip()).is_none() {
+            return Err(NodeError::AssociationLimit {
+                max: self.cfg.max_associations,
+            });
+        }
         let mut req = AssociationSetupRequest::new(self.cfg.node_id.clone(), self.rts());
         (req.up_function_features, req.cp_function_features) = self.own_features();
         if self.cfg.role == Role::UserPlane {
@@ -1217,7 +1251,18 @@ impl Node {
         }
     }
 
-    /// Make `ip` an associated peer, replacing an association with the same IP address or Node ID. True if one was replaced.
+    /// Would an association with `ip` and `node_id` be one more than [`Config::max_associations`] allows? (One that replaces an existing
+    /// association does not count.)
+    fn over_limit(&self, ip: IpAddr, node_id: &NodeId) -> bool {
+        self.assocs.len() >= self.cfg.max_associations
+            && !self
+                .assocs
+                .iter()
+                .any(|a| a.info.peer.ip() == ip || &a.info.node_id == node_id)
+    }
+
+    /// Make `ip` an associated peer, replacing an association with the same IP address or Node ID. `Some(true)` if one was replaced,
+    /// `None` if that would exceed [`Config::max_associations`] (nothing is changed then).
     fn establish(
         &mut self,
         now: Instant,
@@ -1226,7 +1271,10 @@ impl Node {
         node_id: NodeId,
         features: PeerFeatures,
         we_initiated: bool,
-    ) -> bool {
+    ) -> Option<bool> {
+        if self.over_limit(ip, &node_id) {
+            return None;
+        }
         let before = self.assocs.len();
         self.assocs
             .retain(|a| a.info.peer.ip() != ip && a.info.node_id != node_id);
@@ -1255,7 +1303,7 @@ impl Node {
             sent_lci: None,
             sent_oci: None,
         });
-        replaced
+        Some(replaced)
     }
 
     fn on_heartbeat_request(
@@ -1353,14 +1401,21 @@ impl Node {
             up: r.up_function_features.clone(),
             cp: r.cp_function_features.clone(),
         };
-        let replaced = self.establish(
+        let Some(replaced) = self.establish(
             now,
             from.ip(),
             self.cfg.pfcp_port,
             r.node_id.clone(),
             features.clone(),
             false,
-        );
+        ) else {
+            self.reply_with(from, &header, Cause::NO_RESOURCES_AVAILABLE, None);
+            self.event(Event::AssociationRefused {
+                peer: SocketAddr::new(from.ip(), self.cfg.pfcp_port),
+                node_id: r.node_id.clone(),
+            });
+            return;
+        };
         let retention = r.pfcp_session_retention_information.is_some();
         let mut resp = AssociationSetupResponse::new(
             self.cfg.node_id.clone(),
@@ -1498,14 +1553,21 @@ impl Node {
                 };
                 // clause 6.2.6.2.2 for the UP side applies to the peer: it overwrote an association of the same Node ID; for us there is
                 // nothing to retain, a new association starts
-                let replaced = self.establish(
+                let Some(replaced) = self.establish(
                     now,
                     p.to.ip(),
                     p.to.port(),
                     r.node_id.clone(),
                     features.clone(),
                     true,
-                );
+                ) else {
+                    // several setups were under way and the limit was reached by the others
+                    self.event(Event::AssociationSetupFailed {
+                        peer: p.to,
+                        reason: SetupFailure::LimitReached,
+                    });
+                    return;
+                };
                 let retained = r
                     .pfcpasrsp_flags
                     .as_ref()

@@ -189,3 +189,39 @@ async fn a_restarted_peer_is_detected_from_its_heartbeat() {
     assert!(saw_restart);
     drop(up2);
 }
+
+#[tokio::test]
+async fn the_association_limit_is_reported_to_both_sides() {
+    use onwai_pfcp::NodeError;
+    use onwai_pfcp::msg::ie::Cause;
+
+    // the UP function is full: the CP function's future ends with the rejection (Cause 75), the UP function's event stream says why
+    let (cp_s, cp_c, up_s, mut up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    up_c.max_associations = 0;
+    let up_addr = up_s.local_addr().unwrap();
+    let cp = Endpoint::from_socket(cp_s, cp_c).unwrap();
+    let mut up = Endpoint::from_socket(up_s, up_c).unwrap();
+    match cp.setup_association(up_addr).await {
+        Err(Error::Rejected(c)) => assert_eq!(c, Cause::NO_RESOURCES_AVAILABLE),
+        other => panic!("{other:?}"),
+    }
+    let event = tokio::time::timeout(Duration::from_secs(2), up.next_event())
+        .await
+        .expect("an event")
+        .expect("the endpoint runs");
+    assert!(
+        matches!(event, Event::AssociationRefused { .. }),
+        "{event:?}"
+    );
+
+    // the CP function is full itself: it does not even send the request
+    let (cp_s, mut cp_c, up_s, up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    cp_c.max_associations = 0;
+    let up_addr = up_s.local_addr().unwrap();
+    let cp = Endpoint::from_socket(cp_s, cp_c).unwrap();
+    let _up = Endpoint::from_socket(up_s, up_c).unwrap();
+    assert!(matches!(
+        cp.setup_association(up_addr).await,
+        Err(Error::Node(NodeError::AssociationLimit { max: 0 }))
+    ));
+}

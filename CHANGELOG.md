@@ -60,3 +60,8 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   arrived, and when its peer's association ends (it stayed in memory for good before); `respond` / `respond_session` then return `NodeError::UnknownRequest`.
   **Changed:** `Snssai::new` returns a `Result` and refuses an SD above 24 bits (the high bits were dropped silently). PMF Address Information (MAC-only form) is marked
   **verify**. README "Limits" says that the number of associations and cached responses is not capped.
+- **Limits on state:** `Config::max_associations` (default 1024) and `Config::max_cached_responses` (default 10 000), both ours, `usize::MAX` = no cap. An Association Setup Request
+  from one peer too many is answered with Cause 75 and reported as `Event::AssociationRefused`; a peer that already has an association replaces it and is never refused;
+  our own setup towards one more peer fails with `NodeError::AssociationLimit` (`SetupFailure::LimitReached` if the limit is reached while setups are under way); the response
+  cache drops the entry kept longest when it is full (`Node::cached_responses`). The `node_datagrams` fuzz target runs with small limits. **Changed:** new `Config` fields,
+  `Event::AssociationRefused`, `SetupFailure::LimitReached` and `NodeError::AssociationLimit` (matches on these enums need a new arm).

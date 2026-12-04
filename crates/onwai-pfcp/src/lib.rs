@@ -25,6 +25,8 @@
 //!   for [`Config::response_cache_ttl`], and a retransmission of a request the application has not answered yet is dropped (the application
 //!   has [`Config::response_cache_ttl`] to answer, and a request of a peer whose association ends is forgotten at once). A request with
 //!   the same sequence number but other content is a new request (a peer that restarted counts again).
+//! * **Limits on state**: [`Config::max_associations`] (more peers are answered with Cause 75, [`Event::AssociationRefused`]) and
+//!   [`Config::max_cached_responses`] (the oldest cached response is dropped when the cache is full).
 //! * **Session requests** ([`Node::send_session_request`]) with the message priority of the header, and **bundling** (6.5) of several of them
 //!   in one UDP payload when both sides announced BUNDL ([`Node::send_session_requests`]).
 //! * **Load Control** (6.2.3) and **Overload Control** (6.2.4): a UP function advertises ([`Node::set_load`], [`Node::set_overload`]; the
