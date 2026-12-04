@@ -69,6 +69,9 @@ enum Key {
     Session(IpAddr, SeqNo),
 }
 
+/// A datagram from one of the extra sockets (its index, the sender, the octets), or the error that ended the reading of one.
+type ExtraDatagram = Result<(usize, SocketAddr, Vec<u8>), (usize, std::io::Error)>;
+
 /// The task: a node, its socket and the futures waiting for answers.
 struct Driver {
     node: Node,
