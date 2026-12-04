@@ -632,13 +632,22 @@ impl Node {
         false
     }
 
-    /// The request that a response of type `t` with sequence number `seq` from `ip` answers: the sequence number alone is not enough,
+    /// Does a datagram from `from` come from where the request `p` was sent? Requests and responses are matched on the IP address and the
+    /// UDP port (clause 6.4); a response leaves from the port its request was sent to (clause 4.2.3). [`Config::match_response_port`]
+    /// switches the port check off for peers that answer from another port.
+    fn response_comes_from(&self, p: &Pending, from: SocketAddr) -> bool {
+        p.ip == from.ip() && (!self.cfg.match_response_port || p.to.port() == from.port())
+    }
+
+    /// The request that a response of type `t` with sequence number `seq` from `from` answers: the sequence number alone is not enough,
     /// the response must also be the one of that request's type (clause 7.6.5: a response that does not fit is dropped). A Version
     /// Not Supported Response (type 11) answers any request.
-    fn pending_for(&self, ip: IpAddr, seq: SeqNo, t: u8) -> Option<usize> {
-        self.pending
-            .iter()
-            .position(|p| p.ip == ip && p.seq == seq && (t == 11 || t == response_type(p.kind)))
+    fn pending_for(&self, from: SocketAddr, seq: SeqNo, t: u8) -> Option<usize> {
+        self.pending.iter().position(|p| {
+            self.response_comes_from(p, from)
+                && p.seq == seq
+                && (t == 11 || t == response_type(p.kind))
+        })
     }
 
     fn heartbeat_pending(&self, ip: IpAddr) -> bool {
@@ -1143,7 +1152,7 @@ impl Node {
         f: impl Fn(RequestKind) -> (Option<SetupFailure>, Failure),
     ) {
         // a heartbeat response that cannot be used is a miss, which the timer counts
-        let Some(i) = self.pending_for(from.ip(), seq, t) else {
+        let Some(i) = self.pending_for(from, seq, t) else {
             return;
         };
         let p = self.pending.remove(i);
@@ -1163,7 +1172,7 @@ impl Node {
     }
 
     fn on_rejected_response(&mut self, from: SocketAddr, r: pfcp_msg::RejectedResponse) {
-        let Some(i) = self.pending_for(from.ip(), r.header.seq, r.header.message_type) else {
+        let Some(i) = self.pending_for(from, r.header.seq, r.header.message_type) else {
             self.event(Event::Discarded {
                 from,
                 why: Dropped::UnexpectedResponse(r.header.message_type),
@@ -1522,7 +1531,12 @@ impl Node {
             let ip = self.assocs[i].info.peer.ip();
             self.pending
                 .iter()
-                .position(|p| p.kind == RequestKind::Heartbeat && p.ip == ip && p.seq == header.seq)
+                .position(|p| {
+                    p.kind == RequestKind::Heartbeat
+                        && p.ip == ip
+                        && p.seq == header.seq
+                        && (!self.cfg.match_response_port || p.to.port() == from.port())
+                })
                 .map(|k| (i, k))
         });
         let Some((i, k)) = waiting else {
@@ -1693,7 +1707,7 @@ impl Node {
 
     fn on_response(&mut self, now: Instant, from: SocketAddr, d: Delivered) {
         let seq = d.message.header.seq;
-        let Some(i) = self.pending_for(from.ip(), seq, d.message.message_type()) else {
+        let Some(i) = self.pending_for(from, seq, d.message.message_type()) else {
             self.event(Event::Discarded {
                 from,
                 why: Dropped::UnexpectedResponse(d.message.message_type()),

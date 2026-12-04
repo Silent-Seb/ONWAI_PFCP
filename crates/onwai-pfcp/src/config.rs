@@ -89,6 +89,10 @@ pub struct Config {
     /// that was kept longest is dropped to make room: a retransmission of the request it answered is then processed again, as if it
     /// were new. Default 10 000 (ours; one entry is a response of a few hundred octets); `usize::MAX` means no cap.
     pub max_cached_responses: usize,
+    /// A response is matched to its request by the peer's IP address **and UDP port** as well as the sequence number (clause 6.4); the
+    /// response has to come from the port the request was sent to (clause 4.2.3). Set it to `false` for a peer that answers from another
+    /// port (a violation of clause 4.2.3): only the IP address is compared then. Default `true`.
+    pub match_response_port: bool,
     /// The largest UDP payload of bundled messages (clause 6.5); bundles are split to fit. Default 1400 octets.
     pub max_bundle_len: usize,
     /// How a UP function includes its Load/Overload Control Information (clauses 6.2.3.3.3 and 6.2.4.3.3).
@@ -130,6 +134,7 @@ impl Config {
             urss_release_timer: None,
             max_associations: 1024,
             max_cached_responses: 10_000,
+            match_response_port: true,
             max_bundle_len: 1400,
             load_inclusion: crate::Inclusion::default(),
             load_min_step: 5,

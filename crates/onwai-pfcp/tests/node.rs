@@ -1641,3 +1641,52 @@ fn a_cp_function_puts_its_recovery_time_stamp_in_the_session_establishment_reque
         Some(RecoveryTimeStamp(NtpTimestamp(0xe000_0001)))
     );
 }
+
+#[test]
+fn a_response_is_matched_on_the_udp_port_of_the_request_unless_that_is_switched_off() {
+    for (match_port, answered) in [(true, false), (false, true)] {
+        let now = Instant::now();
+        let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| {
+            c.match_response_port = match_port
+        });
+        let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+        cp.node.setup_association(now, up.addr).unwrap();
+        settle(now, &mut cp, &mut up);
+        cp.take();
+        let seq = cp
+            .node
+            .provision_pfds(now, up.addr.ip(), Vec::new())
+            .unwrap();
+        cp.node.drain_output();
+        let mut r = onwai_pfcp::msg::PfdManagementResponse::new();
+        r.cause = Some(Cause::REQUEST_ACCEPTED);
+        let response = Message::node(seq, Body::PfdManagementResponse(r))
+            .encode()
+            .unwrap();
+        // the right address, another port (clause 4.2.3: the response leaves from the port the request went to)
+        let other_port = SocketAddr::new(up.addr.ip(), 40_000);
+        cp.node.handle_datagram(now, other_port, &response);
+        let out = cp.node.drain_output();
+        let got = out
+            .iter()
+            .any(|o| matches!(o, Output::Event(Event::Response { .. })));
+        assert_eq!(got, answered, "match_response_port = {match_port}: {out:?}");
+        if !answered {
+            assert!(out.iter().any(|o| matches!(
+                o,
+                Output::Event(Event::Discarded {
+                    why: Dropped::UnexpectedResponse(4),
+                    ..
+                })
+            )));
+            // from the right port it is accepted
+            cp.node.handle_datagram(now, up.addr, &response);
+            assert!(
+                cp.node
+                    .drain_output()
+                    .iter()
+                    .any(|o| matches!(o, Output::Event(Event::Response { .. })))
+            );
+        }
+    }
+}

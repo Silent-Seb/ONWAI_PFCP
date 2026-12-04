@@ -56,6 +56,6 @@
 
 ## Limits
 
-Conditional presence ("shall be present if ...") and logical errors need session state and are not checked; peers are identified by IP address only; overload information
+Conditional presence ("shall be present if ...") and logical errors need session state and are not checked; associations are identified by the peer's IP address (responses are also matched on its UDP port); overload information
 is attached to the sending peer, not to a UP F-SEID address; T1/N1/heartbeat defaults are ours; Rel-20 features such as SCONE, XR and abnormal-traffic mitigation have codecs but no
 behaviour; the number of associations and of cached responses is capped (`Config::max_associations`, `max_cached_responses`; the defaults are ours) but the PFD store is not, and the event queue of `onwai-pfcp-udp` only drops its noise events (discarded datagrams, findings, duplicates) past 4096 waiting ones. See also [`testing.md`](testing.md) for what the verification does not cover.

@@ -42,7 +42,8 @@
 //! rule state stays with the application.
 //!
 //! A peer is identified by its **IP address**: the association is found from the source address of its datagrams whatever the source
-//! port, and our requests go to port 8805 (or the port given to [`Node::setup_association`]).
+//! port, and our requests go to port 8805 (or the port given to [`Node::setup_association`]). A **response** is matched to its request by the
+//! peer's IP address *and* UDP port and the sequence number (clause 6.4; [`Config::match_response_port`] switches the port check off).
 
 mod config;
 mod load;

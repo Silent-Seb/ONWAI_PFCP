@@ -33,7 +33,7 @@ loop {
 
 Rules that apply to every message: a message that makes no sense in its direction (clause 7.6.5) is dropped (`Discarded(Direction)`); a
 datagram of another PFCP version is answered with a Version Not Supported Response (7.6.2); malformed requests are answered as clause 7.6
-says (see `pfcp_msg::receive`); responses are matched to requests by peer IP address, sequence number and message type (the type after the request's; a Version Not Supported
+says (see `pfcp_msg::receive`); responses are matched to requests by peer IP address, UDP port, sequence number and message type (the type after the request's; a Version Not Supported
 Response fits any request), others are dropped (`Discarded(UnexpectedResponse)`). When the association with a peer ends (path failure, restart,
 release, graceful-release or URSS timer) every request still waiting for its response ends with `Event::RequestFailed` and
 `Failure::AssociationEnded`; an Association Setup under way is kept.
@@ -44,7 +44,7 @@ release, graceful-release or URSS timer) every request still waiting for its res
 3 s) after the last transmission the node sends the **same octets** again, up to `Config::n1` (default 3) times; `poll_timeout` reports the
 next T1. When T1 runs out after the last retransmission the transfer is unsuccessful: `RequestFailed(TimedOut)` (`AssociationSetupFailed(TimedOut)`
 for an Association Setup, a miss for a Heartbeat), so a request is on the wire for at most `(1 + n1) × t1`. The specification leaves T1 and N1
-to the implementation; the defaults are ours (**verify** against operator practice). The response is matched on peer IP address and sequence
+to the implementation; the defaults are ours (**verify** against operator practice). The response is matched on peer IP address, UDP port (`Config::match_response_port`, default on) and sequence
 number; a duplicated response finds no pending request and is dropped (`Discarded(UnexpectedResponse)`).
 
 **Duplicate requests.** The response to every request is kept for `Config::response_cache_ttl` (default 30 s, keep it above `(1 + n1) × t1` of

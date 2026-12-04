@@ -98,3 +98,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   message has no priority (MP = 0, Figure 7.2.2.2-1). Only session related responses copy it now (clause 6.2.4.5.2).
 - **Recovery Time Stamp in Session Establishment Requests (clause 6.3.2.2):** `Node::send_session_request` of a CP function fills in its own Recovery Time Stamp when the request has none (not on N4mb, where the IE
   does not exist), so the UP function can tell from the request that the CP function restarted (TS 23.007 clause 19A).
+- **Responses are matched on the UDP port too (clause 6.4):** a response now has to come from the port its request was sent to (clause 4.2.3), as well as from the peer's IP address with the right sequence number
+  and message type; otherwise it is `Discarded(UnexpectedResponse)`. `Config::match_response_port` (default `true`) switches the port check off for a peer that answers from another port. **Changed:** new `Config` field.
