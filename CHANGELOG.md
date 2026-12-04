@@ -94,3 +94,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   (`NodeError::PeerShuttingDown`); the other session requests still go out. **Changed:** new `NodeError` variant.
 - **SMF sets (clause 5.22.2):** on N4 and N4mb the addresses in the Alternative SMF IP Address IEs of an Association Setup or Update Request now belong to the association of the sender, so a UP function takes
   requests (updates, releases, session requests) from the other SMFs of the set instead of answering Cause 72 (an address that leads to another association stays with that one; at most 64 addresses).
+- **Fixed (`onwai-pfcp`), message priority:** an error response to a node related request (Cause 66, 68, 72, ...) copied the request's message priority into its header, although the header of a node related
+  message has no priority (MP = 0, Figure 7.2.2.2-1). Only session related responses copy it now (clause 6.2.4.5.2).

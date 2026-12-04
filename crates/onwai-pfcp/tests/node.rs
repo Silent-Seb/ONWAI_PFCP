@@ -1575,3 +1575,29 @@ fn the_other_smfs_of_an_smf_set_may_use_the_association_of_the_one_that_set_it_u
         "{out:?}"
     );
 }
+
+#[test]
+fn a_node_related_response_never_carries_a_message_priority() {
+    let now = Instant::now();
+    let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    // a PFD Management Request from a peer without association is answered with Cause 72; the request has MP set although the header of a
+    // node related message has none (Figure 7.2.2.2-1)
+    let mut m = Message::node(
+        SeqNo::new(5).unwrap(),
+        Body::PfdManagementRequest(onwai_pfcp::msg::PfdManagementRequest::new()),
+    );
+    m.header.priority = Some(onwai_pfcp::msg::wire::Priority::new(3).unwrap());
+    up.node.handle_datagram(now, addr(1), &m.encode().unwrap());
+    let sent: Vec<Vec<u8>> = up
+        .node
+        .drain_output()
+        .into_iter()
+        .filter_map(|o| match o {
+            Output::Send { data, .. } => Some(data),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0][1], 4);
+    assert_eq!(sent[0][0] & 0x02, 0, "MP flag in {:02x?}", &sent[0][..8]);
+}

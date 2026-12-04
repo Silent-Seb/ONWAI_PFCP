@@ -781,8 +781,11 @@ impl Node {
         } else {
             Header::node(rt, request.seq)
         };
-        // the same message priority as in the request (clause 6.2.4.5.2)
-        header.priority = request.priority;
+        // the same message priority as in the request (clause 6.2.4.5.2); the header of a node related message has no priority (MP = 0,
+        // Figure 7.2.2.2-1), even if a peer set one in its request
+        if is_session_related(rt) {
+            header.priority = request.priority;
+        }
         Some(Message { header, body })
     }
 
