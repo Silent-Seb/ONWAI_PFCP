@@ -1,5 +1,6 @@
 use core::time::Duration;
 use std::net::SocketAddr;
+use std::time::Instant;
 
 use pfcp_msg::Interface;
 use pfcp_msg::ie::{
@@ -145,4 +146,12 @@ impl Config {
     pub fn default_peer(&self, ip: std::net::IpAddr) -> SocketAddr {
         SocketAddr::new(ip, self.pfcp_port)
     }
+}
+
+/// `now + d` for any `d`: a duration that does not fit (`Duration::MAX` as "never") gives a time far in the future instead of the panic
+/// of `Instant`'s `+`.
+pub(crate) fn after(now: Instant, d: Duration) -> Instant {
+    now.checked_add(d)
+        .or_else(|| now.checked_add(Duration::from_secs(100 * 365 * 24 * 3600)))
+        .unwrap_or(now)
 }

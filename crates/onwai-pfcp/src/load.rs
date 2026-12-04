@@ -292,7 +292,7 @@ impl PeerLoad {
         }
         let reduction = oci.overload_reduction_metric.percent();
         let valid_until = match oci.period_of_validity.0.state() {
-            TimerState::Running(d) => Some(now + d),
+            TimerState::Running(d) => Some(crate::config::after(now, d)),
             TimerState::Infinite => None,
             // a stopped timer is a period of validity of zero
             TimerState::Stopped => Some(now),

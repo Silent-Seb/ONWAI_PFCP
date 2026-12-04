@@ -19,6 +19,7 @@ use pfcp_msg::{
     SessionSetModificationResponse, encode_bundle, is_request, is_session_related, receive,
 };
 
+use crate::config::after;
 use crate::load::{Class, Inclusion, LoadAdvertiser, OverloadChange, PeerLoad};
 use crate::{Config, PfdStore, Role};
 
@@ -563,7 +564,7 @@ impl Node {
             Cached {
                 wire: data.to_vec(),
                 fingerprint,
-                expires: now + self.cfg.response_cache_ttl,
+                expires: after(now, self.cfg.response_cache_ttl),
             },
         );
     }
@@ -655,7 +656,7 @@ impl Node {
             to,
             seq: msg.header.seq,
             kind,
-            next_retry: now + self.cfg.t1,
+            next_retry: after(now, self.cfg.t1),
             retries: 0,
             wire: wire.clone(),
         });
@@ -917,8 +918,8 @@ impl Node {
         if self.cfg.role == Role::UserPlane {
             // the graceful release period, or, with the URSS flag, the configurable timer (clause 6.2.7.3.1)
             let deadline = match (grace, urss, self.cfg.urss_release_timer) {
-                (Some(d), _, _) => Some((now + d, DownReason::GracefulReleaseExpired)),
-                (None, true, Some(t)) => Some((now + t, DownReason::UrssTimerExpired)),
+                (Some(d), _, _) => Some((after(now, d), DownReason::GracefulReleaseExpired)),
+                (None, true, Some(t)) => Some((after(now, t), DownReason::UrssTimerExpired)),
                 _ => None,
             };
             if deadline.is_some() {
@@ -1055,7 +1056,7 @@ impl Node {
                 from,
                 header,
                 fingerprint,
-                expires: now + self.cfg.response_cache_ttl,
+                expires: after(now, self.cfg.response_cache_ttl),
             },
         );
         id
@@ -1353,7 +1354,7 @@ impl Node {
                 established_at: now,
             },
             aliases,
-            next_hb: now + self.cfg.heartbeat.interval,
+            next_hb: after(now, self.cfg.heartbeat.interval),
             missed: 0,
             release_deadline: None,
             load: PeerLoad::default(),
@@ -1432,7 +1433,7 @@ impl Node {
         };
         self.pending.remove(k);
         self.assocs[i].missed = 0;
-        self.assocs[i].next_hb = now + self.cfg.heartbeat.interval;
+        self.assocs[i].next_hb = after(now, self.cfg.heartbeat.interval);
         match self.verdict(i, r.recovery_time_stamp.0) {
             Verdict::Stale => self.event(Event::Discarded {
                 from,
@@ -1711,7 +1712,7 @@ impl Node {
             }
             let ip = self.assocs[i].info.peer.ip();
             if !self.heartbeat_pending(ip) && now >= self.assocs[i].next_hb {
-                self.assocs[i].next_hb = now + self.cfg.heartbeat.interval;
+                self.assocs[i].next_hb = after(now, self.cfg.heartbeat.interval);
                 self.send_heartbeat(now, i);
             }
             i += 1;
@@ -1725,7 +1726,7 @@ impl Node {
                 k += 1;
             } else if p.retries < self.cfg.n1 {
                 p.retries += 1;
-                p.next_retry = now + self.cfg.t1;
+                p.next_retry = after(now, self.cfg.t1);
                 let (to, data) = (p.to, p.wire.clone());
                 self.out.push_back(Output::Send { to, data });
                 k += 1;

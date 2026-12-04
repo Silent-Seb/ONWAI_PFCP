@@ -262,6 +262,23 @@ async fn the_outcome_of_a_dropped_future_reaches_the_event_stream() {
     );
 }
 
+/// `Duration::MAX` as "never" for the heartbeat and the response cache must not panic the node or the task's sleep.
+#[tokio::test]
+async fn a_heartbeat_interval_of_duration_max_means_no_heartbeats() {
+    let (cp_s, mut cp_c, up_s, mut up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    for c in [&mut cp_c, &mut up_c] {
+        c.heartbeat.interval = Duration::MAX;
+        c.response_cache_ttl = Duration::MAX;
+    }
+    let up_addr = up_s.local_addr().unwrap();
+    let cp = Endpoint::from_socket(cp_s, cp_c).unwrap();
+    let _up = Endpoint::from_socket(up_s, up_c).unwrap();
+    let info = cp.setup_association(up_addr).await.expect("association");
+    assert!(info.we_initiated);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(cp.with_node(|n, _| n.associations().count()).await.unwrap() == 1);
+}
+
 /// Does a socket bound to `[::]` carry IPv4 on this host (dual stack)? Linux does unless `bindv6only` is set.
 fn dual_stack_available() -> bool {
     std::fs::read_to_string("/proc/sys/net/ipv6/bindv6only").is_ok_and(|s| s.trim() == "0")

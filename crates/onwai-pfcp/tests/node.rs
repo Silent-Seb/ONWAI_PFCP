@@ -1324,3 +1324,32 @@ fn a_response_of_the_wrong_type_does_not_answer_a_request() {
         })
     )));
 }
+
+#[test]
+fn durations_that_do_not_fit_an_instant_mean_never_and_do_not_panic() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| {
+        c.t1 = Duration::MAX;
+        c.response_cache_ttl = Duration::MAX;
+        c.heartbeat.interval = Duration::MAX;
+        c.urss_release_timer = Some(Duration::MAX);
+    });
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| {
+        c.t1 = Duration::MAX;
+        c.response_cache_ttl = Duration::MAX;
+        c.heartbeat.interval = Duration::MAX;
+        c.urss_release_timer = Some(Duration::MAX);
+    });
+    cp.node.setup_association(now, up.addr).unwrap();
+    settle(now, &mut cp, &mut up);
+    assert_eq!(cp.node.associations().count(), 1);
+    assert_eq!(up.node.associations().count(), 1);
+    // a request, its response (cached) and the timer calls
+    cp.node
+        .provision_pfds(now, up.addr.ip(), Vec::new())
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    cp.node.handle_timeout(now + Duration::from_secs(3600));
+    up.node.handle_timeout(now + Duration::from_secs(3600));
+    assert!(cp.node.poll_timeout().is_some() || cp.node.associations().count() == 1);
+}
