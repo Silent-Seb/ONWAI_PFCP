@@ -1110,3 +1110,117 @@ fn the_response_cache_drops_the_entry_that_was_kept_longest_when_it_is_full() {
         "the request is answered all the same"
     );
 }
+
+fn epfar_pair(
+    now: Instant,
+    cp_epfar: bool,
+    up_epfar: bool,
+    timer: Option<Duration>,
+) -> (Peer, Peer) {
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| {
+        if cp_epfar {
+            c.cp_features = CpFunctionFeatures::new().with(CpFunctionFeatures::EPFAR);
+        }
+    });
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| {
+        if up_epfar {
+            c.up_features = UpFunctionFeatures::new().with(UpFunctionFeatures::EPFAR);
+        }
+        c.urss_release_timer = timer;
+    });
+    cp.node.setup_association(now, up.addr).unwrap();
+    settle(now, &mut cp, &mut up);
+    cp.take();
+    up.take();
+    (cp, up)
+}
+
+fn send_urss(now: Instant, up: &mut Peer, cp: &mut Peer) {
+    up.node
+        .update_association(now, cp.addr.ip(), |r| {
+            r.pfcp_association_release_request = Some(
+                PfcpAssociationReleaseRequest::new().with(PfcpAssociationReleaseRequest::URSS),
+            );
+        })
+        .unwrap();
+    settle(now, cp, up);
+}
+
+#[test]
+fn a_cp_function_releases_at_once_when_the_up_function_has_sent_all_usage_reports() {
+    let now = Instant::now();
+    let (mut cp, mut up) = epfar_pair(now, true, true, None);
+    send_urss(now, &mut up, &mut cp);
+    let cev = cp.take();
+    // answered, reported, then released by the CP function (clause 6.2.7.3.2)
+    assert!(
+        cev.iter()
+            .any(|e| matches!(e, Event::AssociationUpdated { .. })),
+        "{cev:?}"
+    );
+    assert!(
+        cev.iter().any(|e| matches!(
+            e,
+            Event::AssociationDown {
+                reason: DownReason::ReleasedByUs,
+                ..
+            }
+        )),
+        "{cev:?}"
+    );
+    assert!(up.take().iter().any(|e| matches!(
+        e,
+        Event::AssociationDown {
+            reason: DownReason::ReleasedByPeer,
+            ..
+        }
+    )));
+    assert!(
+        cp.node.association(up.addr.ip()).is_none() && up.node.association(cp.addr.ip()).is_none()
+    );
+}
+
+#[test]
+fn urss_does_not_release_unless_both_sides_support_epfar() {
+    let now = Instant::now();
+    for (cp_epfar, up_epfar) in [(false, true), (true, false), (false, false)] {
+        let (mut cp, mut up) = epfar_pair(now, cp_epfar, up_epfar, None);
+        send_urss(now, &mut up, &mut cp);
+        assert!(
+            cp.node.association(up.addr.ip()).is_some(),
+            "cp {cp_epfar} up {up_epfar}"
+        );
+        assert!(up.node.association(cp.addr.ip()).is_some());
+    }
+}
+
+#[test]
+fn the_up_function_releases_by_itself_when_the_urss_timer_runs_out() {
+    let now = Instant::now();
+    let timer = Duration::from_secs(10);
+    // the CP function does not release (no EPFAR on its side), so only the timer ends the association
+    let (mut cp, mut up) = epfar_pair(now, false, true, Some(timer));
+    send_urss(now, &mut up, &mut cp);
+    up.take();
+    up.node.handle_timeout(now + timer - Duration::from_secs(1));
+    assert!(
+        up.node.association(cp.addr.ip()).is_some(),
+        "not before the timer"
+    );
+    assert_eq!(up.node.poll_timeout().map(|t| t >= now), Some(true));
+    up.node.handle_timeout(now + timer + Duration::from_secs(1));
+    assert!(up.node.association(cp.addr.ip()).is_none());
+    assert!(up.node.drain_output().iter().any(|o| matches!(
+        o,
+        Output::Event(Event::AssociationDown {
+            reason: DownReason::UrssTimerExpired,
+            ..
+        })
+    )));
+
+    // without the timer configured it never releases by itself
+    let (mut cp, mut up) = epfar_pair(now, false, true, None);
+    send_urss(now, &mut up, &mut cp);
+    up.node.handle_timeout(now + Duration::from_secs(3600));
+    assert!(up.node.association(cp.addr.ip()).is_some());
+}

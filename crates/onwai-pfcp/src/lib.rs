@@ -9,7 +9,8 @@
 //!   peer: larger means the peer restarted ([`Event::PeerRestarted`], the association is deleted), smaller means a stale message
 //!   (discarded). The Recovery Time Stamp of Association Setup messages is ignored, as that clause says.
 //! * **Association Setup** (6.2.6), initiated by either side; an existing association for the same Node ID is overwritten.
-//!   **Association Update** (6.2.7) including release preparation, graceful release period and URSS. **Association Release** (6.2.8).
+//!   **Association Update** (6.2.7) including release preparation, graceful release period and URSS (a CP function releases at once when the UP
+//!   function reports all usage reports sent, with EPFAR on both sides; the UP function can release by itself after [`Config::urss_release_timer`]). **Association Release** (6.2.8).
 //! * **PFD Management** (6.2.5): the UP function stores the PFDs per application.
 //! * **Node Report** (6.2.9), **Session Set Deletion** and **Session Set Modification**: delivered to the application as events that
 //!   it answers with [`Node::respond`].

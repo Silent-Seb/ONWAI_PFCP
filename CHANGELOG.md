@@ -69,3 +69,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   recorded the IPv4 peers that reached it as `::ffff:a.b.c.d`. IPv4 peers are now mapped when sent to and turned back into IPv4 addresses when received.
 - **Documentation corrected:** the README and `profile` docs no longer suggest EBI helpers, an Sxc builder or per-peer handles that do not exist; a "Builders cover common shapes only" limit
   lists what the builders do not do. `NtpTimestamp::from_unix_secs` no longer overflows near `u64::MAX`.
+- **Association Update with URSS (clause 6.2.7.3):** a CP function that gets an Association Update Request with the URSS flag, with EPFAR supported by both sides, now answers and then
+  releases the association at once (it used to leave that to the application); a UP function can release by itself when `Config::urss_release_timer` (default `None`) runs out after
+  it sent URSS. **Changed:** new `DownReason::UrssTimerExpired`, new `Config::urss_release_timer`.

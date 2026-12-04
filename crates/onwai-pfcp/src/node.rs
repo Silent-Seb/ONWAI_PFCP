@@ -76,6 +76,9 @@ pub enum DownReason {
     PeerRestarted,
     /// The UP function's graceful release period ran out without a release request (clause 6.2.7.3.1).
     GracefulReleaseExpired,
+    /// The UP function sent the Association Update Request with the URSS flag and no release request came within
+    /// [`Config::urss_release_timer`] (clause 6.2.7.3.1).
+    UrssTimerExpired,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,7 +319,8 @@ struct Assoc {
     next_hb: Instant,
     /// Heartbeat Requests in a row that got no response after their retransmissions.
     missed: u32,
-    release_deadline: Option<Instant>,
+    /// UP function: when it releases the association by itself, and why (the graceful release period or the URSS timer ran out).
+    release_deadline: Option<(Instant, DownReason)>,
     /// CP function: what the UP function said about its load, and the throttle towards it.
     load: PeerLoad,
     /// UP function: the sequence numbers of the Load and Overload Control Information the peer was given last.
@@ -465,8 +469,8 @@ impl Node {
             if !self.heartbeat_pending(a.info.peer.ip()) {
                 min(a.next_hb);
             }
-            if let Some(d) = a.release_deadline {
-                min(d);
+            if let Some((d, _)) = &a.release_deadline {
+                min(*d);
             }
             if let Some(d) = a.load.valid_until() {
                 min(d);
@@ -851,6 +855,10 @@ impl Node {
         let mut req = AssociationUpdateRequest::new(self.cfg.node_id.clone());
         (req.up_function_features, req.cp_function_features) = self.own_features();
         build(&mut req);
+        let urss = req
+            .pfcp_association_release_request
+            .as_ref()
+            .is_some_and(|r| r.contains(PfcpAssociationReleaseRequest::URSS));
         let grace = req
             .pfcp_association_release_request
             .as_ref()
@@ -863,8 +871,16 @@ impl Node {
             RequestKind::AssociationUpdate,
             Body::AssociationUpdateRequest(req),
         )?;
-        if let (Some(d), Role::UserPlane) = (grace, self.cfg.role) {
-            self.assocs[idx].release_deadline = Some(now + d);
+        if self.cfg.role == Role::UserPlane {
+            // the graceful release period, or, with the URSS flag, the configurable timer (clause 6.2.7.3.1)
+            let deadline = match (grace, urss, self.cfg.urss_release_timer) {
+                (Some(d), _, _) => Some((now + d, DownReason::GracefulReleaseExpired)),
+                (None, true, Some(t)) => Some((now + t, DownReason::UrssTimerExpired)),
+                _ => None,
+            };
+            if deadline.is_some() {
+                self.assocs[idx].release_deadline = deadline;
+            }
         }
         Ok(seq)
     }
@@ -1470,9 +1486,21 @@ impl Node {
             a.info.features.cp = r.cp_function_features.clone();
         }
         let peer = a.info.peer;
-        // the peer asked for the association to end within a grace period: a CP function should release before it runs out; nothing
-        // is forced here, the application decides (Event::AssociationUpdated carries the request)
-        let _ = now;
+        // the UP function reports that all non-zero usage reports have been sent (URSS, EPFAR supported by both): the CP function
+        // answers and then immediately releases the association (clause 6.2.7.3.2)
+        let release_now = self.cfg.role == Role::ControlPlane
+            && r.pfcp_association_release_request
+                .as_ref()
+                .is_some_and(|f| f.contains(PfcpAssociationReleaseRequest::URSS))
+            && self.cfg.cp_features.contains(CpFunctionFeatures::EPFAR)
+            && self.assocs[idx]
+                .info
+                .features
+                .up
+                .as_ref()
+                .is_some_and(|f| f.contains(UpFunctionFeatures::EPFAR));
+        // a request to release within a grace period without URSS: a CP function should release before it runs out, after collecting
+        // the usage reports it wants; nothing is forced here, the application decides (Event::AssociationUpdated carries the request)
         let m = Message::node(
             header.seq,
             Body::AssociationUpdateResponse(AssociationUpdateResponse::new(
@@ -1485,6 +1513,10 @@ impl Node {
             peer,
             request: Box::new(r.clone()),
         });
+        if release_now {
+            // an error means a release is under way already
+            let _ = self.release_association(now, peer.ip());
+        }
     }
 
     fn on_release_request(
@@ -1625,8 +1657,12 @@ impl Node {
         self.prune_cache(now);
         let mut i = 0;
         while i < self.assocs.len() {
-            if self.assocs[i].release_deadline.is_some_and(|d| now >= d) {
-                self.remove_assoc(i, DownReason::GracefulReleaseExpired);
+            if let Some((_, why)) = self.assocs[i]
+                .release_deadline
+                .clone()
+                .filter(|(d, _)| now >= *d)
+            {
+                self.remove_assoc(i, why);
                 continue;
             }
             if self.assocs[i].load.expire(now) {

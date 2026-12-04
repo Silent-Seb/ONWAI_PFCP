@@ -72,6 +72,11 @@ pub struct Config {
     /// event delivered with an id ([`crate::Node::respond`], [`crate::Node::respond_session`]): after that the request is forgotten, so a
     /// request nobody answers does not stay in memory. Default 30 s.
     pub response_cache_ttl: Duration,
+    /// UP function: after sending an Association Update Request with the URSS flag (all non-zero usage reports sent, clause 6.2.7.3.1)
+    /// and no Graceful Release Period, release the association by itself if no Association Release Request has come within this time
+    /// ([`crate::DownReason::UrssTimerExpired`]). The specification calls the timer configurable and leaves its value open; `None`
+    /// (the default) never releases by itself.
+    pub urss_release_timer: Option<Duration>,
     /// The most associations the node keeps at the same time. An Association Setup Request from a peer that would be one more is
     /// answered with Cause 75 "No resources available" (and reported as [`crate::Event::AssociationRefused`]); our own setup towards
     /// one more peer fails with [`crate::NodeError::AssociationLimit`]. A peer that already has an association (same IP address or
@@ -121,6 +126,7 @@ impl Config {
             t1: Duration::from_secs(3),
             n1: 3,
             response_cache_ttl: Duration::from_secs(30),
+            urss_release_timer: None,
             max_associations: 1024,
             max_cached_responses: 10_000,
             max_bundle_len: 1400,
