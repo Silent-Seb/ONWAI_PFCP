@@ -2,7 +2,7 @@
 
 use pfcp_ie::*;
 use pfcp_msg::*;
-use pfcp_wire::{RawIe, Seid, SeqNo};
+use pfcp_wire::{RawIe, Seid, SeqNo, parse_ies};
 
 fn hex(s: &str) -> Vec<u8> {
     s.split_whitespace()
@@ -609,4 +609,40 @@ fn a_null_length_control_information_in_an_association_update_is_a_removal_not_a
     let node = RawIe::new(60, vec![0, 127, 0, 0, 1]).unwrap();
     let c = check_message_ies(7, &[node, drift], Interface::N4);
     assert!(c.missing.is_empty(), "{c:?}");
+}
+
+fn tlv(t: u16, content: &[u8]) -> Vec<u8> {
+    let mut v = t.to_be_bytes().to_vec();
+    v.extend_from_slice(&(content.len() as u16).to_be_bytes());
+    v.extend_from_slice(content);
+    v
+}
+
+#[test]
+fn a_header_handling_reporting_control_info_with_only_its_id_is_a_removal() {
+    // Create FAR > Forwarding Parameters > Header Handling Control Rule > Header Handling Reporting Control Info
+    let id = sample_value(ReportingEndpointId::TYPE).unwrap();
+    let other = sample_value(MinimumWaitTime::TYPE).unwrap();
+    let nest = |reporting: Vec<u8>| {
+        let rule = tlv(
+            361,
+            &tlv(HeaderHandlingReportingControlInfo::IE_TYPE, &reporting),
+        );
+        let fwd = tlv(ForwardingParameters::IE_TYPE, &rule);
+        let far = tlv(CreateFar::IE_TYPE, &fwd);
+        parse_ies(&far).unwrap()
+    };
+    let only_id = tlv(ReportingEndpointId::TYPE, &id);
+    let missing_uri = |ies: &[RawIe]| {
+        check_message_ies(50, ies, Interface::N4)
+            .missing
+            .iter()
+            .any(|m| m.ie_type == EventNotificationUri::TYPE)
+    };
+    // with only the ID: a removal, nothing is missing inside it
+    assert!(!missing_uri(&nest(only_id.clone())));
+    // with the ID and something else it is an instance like any other, and its Event Notification URI is missing
+    let mut more = only_id;
+    more.extend(tlv(MinimumWaitTime::TYPE, &other));
+    assert!(missing_uri(&nest(more)));
 }

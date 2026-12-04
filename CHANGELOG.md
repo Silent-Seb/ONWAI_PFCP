@@ -149,3 +149,4 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **N6 delay measurement control information (clause 5.33.8.2):** an instance with only its N6 Delay Measurement Control Information ID is how the SMF stops the measurements of that instance; `receive` and `encode_for`
   refused it for its missing mandatory IEs, and now accept it. `AssociationInfo::control.n6_delay` keeps the instances per ID: replaced by an update that names the ID with more IEs, stopped by one with only the ID or by a null
   length for all, the others untouched.
+- **Header Handling Reporting Control Info (clause 5.41.2):** like the N6 delay measurement instances it is deleted by providing only its ID; the check of mandatory IEs refused that form (Event Notification URI missing) and now accepts it.

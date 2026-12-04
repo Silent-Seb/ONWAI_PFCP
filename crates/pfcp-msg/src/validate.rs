@@ -33,6 +33,24 @@ const NULL_LENGTH_REMOVES: [u16; 4] = [
     <crate::RedundantTransmissionForwardingParameters as crate::Member>::IE_TYPE,
 ];
 
+/// The grouped IEs that are removed by providing an instance with only its ID, as (the IE type of the group, the IE type of its ID):
+/// the N6 Delay Measurement Control Information (clause 5.33.8.2) and the Header Handling Reporting Control Info (clause 5.41.2).
+const ID_ONLY_REMOVES: [(u16, u16); 2] = [
+    (
+        <crate::N6DelayMeasurementControlInformation as crate::Member>::IE_TYPE,
+        <pfcp_ie::N6DelayMeasurementControlInformationId as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        <crate::HeaderHandlingReportingControlInfo as crate::Member>::IE_TYPE,
+        <pfcp_ie::ReportingEndpointId as pfcp_ie::Ie>::TYPE,
+    ),
+];
+
+/// Does the content of a grouped IE hold nothing but the IE of type `id`?
+fn is_only(data: &[u8], id: u16) -> bool {
+    parse_ies(data).is_ok_and(|inner| inner.len() == 1 && inner[0].ie_type == id)
+}
+
 pub(crate) fn message_fields(message_type: u8) -> Option<(&'static str, &'static [FieldSpec])> {
     MESSAGES
         .binary_search_by_key(&message_type, |m| m.message_type)
@@ -100,14 +118,10 @@ fn check_fields(
                 if ie.data.is_empty() && NULL_LENGTH_REMOVES.contains(&f.ie_type) {
                     continue;
                 }
-                // an N6 Delay Measurement Control Information with only its ID stops the measurements of that instance (clause 5.33.8.2)
-                if f.ie_type
-                    == <crate::N6DelayMeasurementControlInformation as crate::Member>::IE_TYPE
-                    && parse_ies(&ie.data).is_ok_and(|inner| {
-                        inner.len() == 1
-                            && inner[0].ie_type
-                                == <pfcp_ie::N6DelayMeasurementControlInformationId as pfcp_ie::Ie>::TYPE
-                    })
+                // an instance with only its ID stops what that instance provisioned (clauses 5.33.8.2, 5.41.2)
+                if ID_ONLY_REMOVES
+                    .iter()
+                    .any(|&(group, id)| f.ie_type == group && is_only(&ie.data, id))
                 {
                     continue;
                 }
