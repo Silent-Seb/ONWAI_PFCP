@@ -120,3 +120,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   (`NodeError::FeatureNotSupported`, new variant).
 - **Fixed, link-local IPv6 peers:** the address of a peer was rebuilt from its IP address and port, which dropped the scope id of an `fe80::` address (the interface); requests to such a peer then failed to be sent
   unseen. The node and `onwai-pfcp-udp` keep the whole socket address now (only the port is replaced where the peer's PFCP port is meant).
+- **Performance (`onwai-pfcp`):** every datagram scanned the whole response cache and the list of requests waiting for the application (up to 10 000 entries each) to find expired ones, and every response stored in a full
+  cache scanned it again to find the oldest. They are now kept in the order of their expiry: a datagram looks for expired entries at most every 100 ms and the work is proportional to what is removed. An expired
+  entry is still never used (the lookup checks its time). `tests/loopback.rs` runs 2000 concurrent session requests.

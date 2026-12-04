@@ -388,6 +388,8 @@ struct Cached {
     /// The request it answered, re-encoded; `None` for requests that were malformed.
     fingerprint: Option<Vec<u8>>,
     expires: Instant,
+    /// Position in `Node::cache_order`.
+    serial: u64,
 }
 
 /// (peer address, sequence number, request message type).
@@ -419,6 +421,11 @@ pub struct Node {
     /// The latest time the caller told us (for the expiry of cached responses).
     now: Option<Instant>,
     cache: BTreeMap<CacheKey, Cached>,
+    /// The cached responses in the order they were stored (their `serial`): all live equally long, so this is also the order of their
+    /// expiry, which makes pruning and eviction cost what is removed, not the size of the cache.
+    cache_order: BTreeMap<u64, CacheKey>,
+    cache_serial: u64,
+    next_prune: Option<Instant>,
     answering: Option<Answering>,
     advertiser: LoadAdvertiser,
 }
@@ -432,6 +439,9 @@ impl core::fmt::Debug for Node {
             .finish()
     }
 }
+
+/// How often the datagrams make the node look for expired responses (a timer call always does).
+const PRUNE_EVERY: Duration = Duration::from_millis(100);
 
 /// `addr` with another port, everything else (the scope id of a link-local IPv6 address) kept.
 fn with_port(mut addr: SocketAddr, port: u16) -> SocketAddr {
@@ -475,6 +485,9 @@ impl Node {
             pfds: PfdStore::default(),
             now: None,
             cache: BTreeMap::new(),
+            cache_order: BTreeMap::new(),
+            cache_serial: 0,
+            next_prune: None,
             answering: None,
             advertiser,
         }
@@ -578,33 +591,58 @@ impl Node {
             .as_ref()
             .filter(|a| a.key == key)
             .and_then(|a| a.fingerprint.clone());
-        if self.cache.len() >= self.cfg.max_cached_responses && !self.cache.contains_key(&key) {
+        if let Some(old) = self.cache.remove(&key) {
+            self.cache_order.remove(&old.serial);
+        }
+        if self.cache.len() >= self.cfg.max_cached_responses {
             // all entries live equally long, so the one that expires first is the one that was kept longest
-            if let Some(oldest) = self
-                .cache
-                .iter()
-                .min_by_key(|(_, c)| c.expires)
-                .map(|(k, _)| *k)
-            {
+            if let Some((_, oldest)) = self.cache_order.pop_first() {
                 self.cache.remove(&oldest);
             }
         }
         if self.cfg.max_cached_responses == 0 {
             return;
         }
+        self.cache_serial += 1;
+        let serial = self.cache_serial;
+        self.cache_order.insert(serial, key);
         self.cache.insert(
             key,
             Cached {
                 wire: data.to_vec(),
                 fingerprint,
                 expires: after(now, self.cache_ttl()),
+                serial,
             },
         );
     }
 
+    /// Forget what has expired: the oldest cached responses and requests waiting for the application (they are stored in the order of
+    /// their expiry), so the cost is what is removed.
     fn prune_cache(&mut self, now: Instant) {
-        self.cache.retain(|_, c| now < c.expires);
-        self.deferred.retain(|_, d| now < d.expires);
+        while let Some((&serial, key)) = self.cache_order.first_key_value() {
+            if self.cache.get(key).is_some_and(|c| now < c.expires) {
+                break;
+            }
+            let key = *key;
+            self.cache_order.remove(&serial);
+            self.cache.remove(&key);
+        }
+        while let Some((_, d)) = self.deferred.first_key_value() {
+            if now < d.expires {
+                break;
+            }
+            self.deferred.pop_first();
+        }
+        self.next_prune = Some(after(now, PRUNE_EVERY));
+    }
+
+    /// [`Node::prune_cache`] for the datagrams: at most every [`PRUNE_EVERY`]. An entry is not used after it expired in any case
+    /// ([`Node::duplicate`], [`Node::respond`] look at its time).
+    fn prune_cache_lazily(&mut self, now: Instant) {
+        if self.next_prune.is_none_or(|t| now >= t) {
+            self.prune_cache(now);
+        }
     }
 
     /// Is `header` a retransmission of a request we answered (answer it again) or are answering (drop it)? Then it was dealt with.
@@ -621,7 +659,9 @@ impl Node {
             (None, None) => true,
             _ => false,
         };
+        let live = |expires: Instant| self.now.is_none_or(|n| n < expires);
         if let Some(c) = self.cache.get(&key)
+            && live(c.expires)
             && same(&c.fingerprint)
         {
             let data = c.wire.clone();
@@ -635,7 +675,8 @@ impl Node {
             return true;
         }
         if self.deferred.values().any(|d| {
-            d.from == from
+            live(d.expires)
+                && d.from == from
                 && d.header.seq == header.seq
                 && d.header.message_type == t
                 && same(&d.fingerprint)
@@ -1106,6 +1147,10 @@ impl Node {
             .deferred
             .remove(&id)
             .ok_or(NodeError::UnknownRequest(id))?;
+        if self.now.is_some_and(|n| n >= d.expires) {
+            // not yet pruned, but the peer has stopped retransmitting it
+            return Err(NodeError::UnknownRequest(id));
+        }
         self.answering = Some(Answering {
             key: (d.from, d.header.seq.get(), d.header.message_type),
             fingerprint: d.fingerprint,
@@ -1156,7 +1201,7 @@ impl Node {
     /// A UDP payload arrived from `from`.
     pub fn handle_datagram(&mut self, now: Instant, from: SocketAddr, data: &[u8]) {
         self.now = Some(now);
-        self.prune_cache(now);
+        self.prune_cache_lazily(now);
         for r in receive(data, self.cfg.interface) {
             match r {
                 Received::Delivered(d) => self.on_delivered(now, from, *d),
@@ -2429,6 +2474,7 @@ impl Node {
             let d = self
                 .deferred
                 .get(&id)
+                .filter(|d| self.now.is_none_or(|n| n < d.expires))
                 .ok_or(NodeError::UnknownRequest(id))?;
             (d.from, d.header)
         };

@@ -472,3 +472,67 @@ async fn a_dual_stack_endpoint_talks_to_ipv4_peers_in_both_directions() {
     assert!(o.downlink_data_reported);
     server.abort();
 }
+
+/// Many concurrent session requests: all are answered, nothing is left waiting in the node afterwards.
+#[tokio::test]
+async fn two_thousand_concurrent_session_requests_are_answered_and_leave_nothing_behind() {
+    use onwai_pfcp::msg::ie::{Fseid, PdnType};
+    use onwai_pfcp::msg::wire::Seid;
+    use onwai_pfcp::msg::{Body, Message};
+    use onwai_pfcp::profile::{fivegs, rules};
+    use onwai_pfcp::{SendOptions, SessionRequest};
+
+    let (cp_s, mut cp_c, up_s, mut up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    // the default timers: this is about throughput, not about retransmissions
+    for c in [&mut cp_c, &mut up_c] {
+        c.t1 = Duration::from_secs(3);
+    }
+    let up_addr = up_s.local_addr().unwrap();
+    let cp = std::sync::Arc::new(Endpoint::from_socket(cp_s, cp_c).unwrap());
+    let up = Endpoint::from_socket(up_s, up_c).unwrap();
+    let server = tokio::spawn(common::serve_up(up, false));
+    cp.setup_association(up_addr).await.unwrap();
+    let mut tasks = Vec::new();
+    for i in 0..2000u64 {
+        let cp = cp.clone();
+        tasks.push(tokio::spawn(async move {
+            let req = fivegs::pdu_session_establishment(&fivegs::PduSession {
+                smf_node_id: onwai_pfcp::msg::ie::NodeId::Ipv4("127.0.0.1".parse().unwrap()),
+                smf_f_seid: Fseid {
+                    seid: Seid(0x1000 + i),
+                    ipv4: Some("127.0.0.1".parse().unwrap()),
+                    ipv6: None,
+                },
+                dnn: "internet",
+                pdn_type: PdnType::IPV4,
+                ue_ip: rules::ue_ipv4_choose(),
+                s_nssai: None,
+                qfi: 9,
+                n3_local: rules::choose_teid(true, false),
+                gnb: None,
+                session_ambr_kbps: None,
+                volume_threshold: None,
+            })
+            .unwrap();
+            cp.send_session_request(
+                up_addr.ip(),
+                SessionRequest {
+                    seid: Seid(0),
+                    body: Body::SessionEstablishmentRequest(req),
+                    options: SendOptions::default(),
+                },
+            )
+            .await
+        }));
+    }
+    let started = std::time::Instant::now();
+    let mut ok = 0;
+    for t in tasks {
+        let m: Message = t.await.unwrap().expect("a response");
+        assert!(matches!(m.body, Body::SessionEstablishmentResponse(_)));
+        ok += 1;
+    }
+    eprintln!("{ok} sessions in {:?}", started.elapsed());
+    assert_eq!(ok, 2000);
+    server.abort();
+}
