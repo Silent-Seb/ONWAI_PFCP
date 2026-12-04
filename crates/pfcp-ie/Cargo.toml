@@ -12,6 +12,7 @@ description = "PFCP (3GPP TS 29.244 clause 8.2) leaf information elements: typed
 pfcp-wire = { path = "../pfcp-wire" }
 
 [dev-dependencies]
+proptest.workspace = true
 serde_json = "1"
 
 [lints]

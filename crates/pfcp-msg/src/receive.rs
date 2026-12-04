@@ -205,7 +205,17 @@ pub fn receive(buf: &[u8], interface: Interface) -> Vec<Received> {
             // the next message is longer than what is left (or its Length is too small for its own header): answer it if we can tell
             // what it is
             _ => match Header::decode_prefix(&buf[offset..]) {
-                Ok((h, _)) => bad(h, Cause::INVALID_LENGTH, None),
+                Ok((h, _)) => {
+                    // the type is judged as for any other message: one that is unknown or not defined here is dropped, not answered
+                    let t = h.message_type;
+                    if MessageType(t).name().is_none() {
+                        Received::Discarded(Discard::UnknownMessageType(t))
+                    } else if !MessageType(t).applies(interface) {
+                        Received::Discarded(Discard::NotOnInterface(t))
+                    } else {
+                        bad(h, Cause::INVALID_LENGTH, None)
+                    }
+                }
                 Err(WireError::UnsupportedVersion { version, seq }) => {
                     Received::VersionNotSupported { version, seq }
                 }

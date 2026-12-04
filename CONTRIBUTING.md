@@ -27,4 +27,5 @@ cargo deny check        # `cargo install cargo-deny --locked`; CI runs it
 - Every IE and message gets a round-trip test; flag-driven IEs get a test per flag combination that the clause allows.
 - Prefer vectors from an independent source (the spec figures, an independent PFCP implementation, a real capture) over vectors our own
   encoder produced; say which one it is in the test.
+- Property tests use `proptest`; a failing case it prints is the one to turn into a plain unit test. A crash found by `fuzz/` (see `fuzz/README.md`) becomes a unit test too, and the property is not weakened to make it pass.
 - Tests do not need Python or a network beyond loopback. Python (`python3 -I`, stdlib only) is for the tools that regenerate data.

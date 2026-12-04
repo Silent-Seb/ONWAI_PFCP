@@ -31,6 +31,7 @@ Rust library for PFCP (TS 29.244 Rel-20 v20.1.0): the control-plane / user-plane
 - Before each commit: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`,
   `cargo test --workspace --all-features`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features`, and (from step 7)
   `cargo xtask check`. The host has 30 GB / 14 cores, so no `-j2`; `export PATH=$HOME/.cargo/bin:$PATH` first.
+- `fuzz/` is its own workspace (nightly + cargo-fuzz, see `fuzz/README.md`); `cargo run -p pfcp-msg --example fuzz_seeds -- fuzz/corpus` seeds it. Before a release run every target for five minutes. A crash becomes a unit test; do not weaken a property to hide it.
 - CI (`.github/workflows/ci.yml`): `permissions: contents: read`, third-party actions pinned to a commit hash (look up with
   `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`).
 - Commit trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.

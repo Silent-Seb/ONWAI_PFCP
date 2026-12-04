@@ -40,6 +40,35 @@ jobs:
       - name: API documentation builds without warnings (broken links fail)
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 
+  # A short coverage-guided run of every fuzz target on the seed corpus (see fuzz/README.md). A crash fails the job; the longer runs
+  # (five minutes per target) are made by hand before a release.
+  fuzz-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master; the toolchain input below selects the version
+        with:
+          toolchain: nightly
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            .
+            fuzz
+      - run: cargo install cargo-fuzz --locked
+      - name: seed corpus from the vectors, the capture and one value of every IE
+        run: cargo +nightly run -q -p pfcp-msg --example fuzz_seeds -- fuzz/corpus
+      - name: every target runs for a minute
+        run: |
+          for t in decode_message decode_ie roundtrip node_datagrams; do
+            cargo +nightly fuzz run "$t" -- -max_total_time=60
+          done
+      - name: crashing inputs are kept
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts
+
   # Licences, advisories and sources of the dependency tree (deny.toml).
   deny:
     runs-on: ubuntu-latest

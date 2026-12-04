@@ -49,3 +49,7 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Step 13, verification:** scapy-built vectors (`tools/gen_scapy_vectors.py`, `tests/vectors.rs`), Wireshark and scapy checks of the library's own capture (`dump_pcap`,
   `tools/check_wireshark.py`, `tools/check_scapy.py`; the first is a CI step), the capture workflow (`tools/extract_pcap_pfcp.py`, `decode_capture`, `tests/captures.rs`) and
   `docs/testing.md`.
+- **Step 14, hardening:** `fuzz/` with four cargo-fuzz targets (`decode_message`, `decode_ie`, `roundtrip`, `node_datagrams`) and `pfcp-msg`'s `fuzz_seeds` example for the corpus;
+  property tests (proptest, dev-dependency only) in `pfcp-wire`, `pfcp-ie` and `pfcp-msg`; a `fuzz-smoke` CI job (one minute per target). **Fixed:** `receive` answered a
+  message whose Length promised more octets than the datagram held with Cause 68 even if its type is unknown or not defined on the reference point (clauses 7.6.4, 7.6.5); such a
+  message is now dropped like any other of that type, and a node no longer sends a response its own receiver refuses.

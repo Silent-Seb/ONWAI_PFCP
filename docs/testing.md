@@ -11,6 +11,8 @@ what is *not* covered.
 | **scapy vectors** | `crates/pfcp-msg/tests/vectors.rs`, `vectors/scapy.txt` | messages **built by scapy's PFCP layer** (an independent implementation) decode here without findings, mean what they were built to mean, and the IEs we would send are exactly the IEs received |
 | **Wireshark** | `tools/check_wireshark.py` | Wireshark's PFCP dissector (4.6.9) reads everything the library writes in a whole simulated session: nothing malformed, no expert warning, the same message types, sequence numbers, SEIDs and IE types (grouped IEs included) as an independent reading of the octets, and the same values (TEIDs, volumes, metrics, message priority) |
 | **scapy as reader** | `tools/check_scapy.py` | scapy parses everything the library writes and rebuilds the same octets (it has no class for S-NSSAI, IE type 257, and shows it as raw) |
+| **Property tests** | `crates/pfcp-wire/tests/props.rs`, `crates/pfcp-ie/tests/props.rs`, `crates/pfcp-msg/tests/props.rs` (proptest) | every combination of the header flags S, MP and FO with any type, SEID, priority and sequence number survives encoding; spare bits do not matter; any octets are read without a panic and the TLV layer returns the octets it read; for every implemented IE type, random, damaged, cut and extended values are read without a panic and decode-encode is a fixed point; messages **built from the tables** (every type, every reference point, mandatory IEs always, grouped IEs filled from their own tables) are delivered with no findings and encode to the same octets; damaged, cut, extended and bundled ones never panic and what is delivered is a fixed point; a message type is judged by the interface alone (clauses 7.6.4, 7.6.5) |
+| **Fuzzing** | `fuzz/` (cargo-fuzz, nightly), [`fuzz/README.md`](../fuzz/README.md) | four targets (`decode_message`, `decode_ie`, `roundtrip`, `node_datagrams`) check the same properties with coverage-guided input, the last one on the sans-IO node with scripted datagrams and time; CI runs each for a minute, a release gets five |
 | Capture regression | `crates/pfcp-msg/tests/captures.rs`, `tests/captures/*.txt` | every captured datagram decodes and loses nothing; the library's own capture also has no findings and re-encodes byte for byte |
 | Behaviour | `crates/onwai-pfcp/tests/`, `crates/onwai-pfcp-udp/tests/` | procedures with a simulated clock and lossy network; the same on real sockets |
 
@@ -35,6 +37,21 @@ scapy is GPL-2.0: it is run, its output (octets) is committed, no code is copied
   script knows both.
 * No defect of this library was found by either oracle: all 26 messages of the simulated session and all 16 scapy messages pass.
   (Earlier layers did find things: `Bitmap` equality, in step 11; Precedence and QER not existing on Sxa.)
+
+## What fuzzing and property tests found
+
+* **A truncated message was judged differently from a complete one** (found by `node_datagrams` in its first minute): when the Length field
+  of a message promised more octets than the datagram had, `receive` answered with Cause 68 by looking only at the header, so a PFD
+  Management Request on Sxa (a type that does not exist there, clause 7.6.5) or a message of an unknown type (clause 7.6.4) was answered
+  instead of dropped, and the node sent a response that its own receiver refuses. Fixed in `receive`; the test is in
+  `crates/pfcp-msg/tests/message.rs`.
+* **Two properties were too strong, and were corrected rather than the code** (`roundtrip`): a message the lenient decoder delivers can
+  hold a value that the specification forbids (an Outer Header Creation with no description bit), which strict encoding refuses by design;
+  and findings come out in another order after a re-encode, because IEs are written in the order of the tables. Both relaxations are
+  written into the target and into `fuzz/README.md`.
+* The property tests found nothing in the codecs (the strong one, messages built from the tables are delivered without findings and encode to
+  the same octets, passed at the first run after the generator of the test itself was fixed: a mandatory member of a nested grouped IE
+  must be generated whatever the depth).
 
 ## Real traces
 

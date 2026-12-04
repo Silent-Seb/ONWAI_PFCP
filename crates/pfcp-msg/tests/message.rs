@@ -196,6 +196,24 @@ fn a_datagram_length_that_disagrees_with_the_header_is_cause_68() {
         (b.cause, b.header.message_type, b.header.seq),
         (Cause::INVALID_LENGTH, 5, seq(7))
     );
+    // a message whose Length is more than what is there is judged by its type as any other: found by the fuzzer, a truncated PFD
+    // Management Request (not defined on Sxa, clause 7.6.5) was answered with Cause 68 and an unknown type (clause 7.6.4) too
+    let truncated = hex("20 03 00 09 00 00 01 00 00 13");
+    assert_eq!(
+        only(receive(&truncated, Interface::Sxa)),
+        Received::Discarded(Discard::NotOnInterface(3))
+    );
+    assert!(matches!(
+        only(receive(&truncated, Interface::N4)),
+        Received::BadRequest(_)
+    ));
+    assert_eq!(
+        only(receive(
+            &hex("20 c8 00 09 00 00 01 00 00 13"),
+            Interface::N4
+        )),
+        Received::Discarded(Discard::UnknownMessageType(200))
+    );
     // the same problem in a response is not answered: stop retransmitting
     let mut resp = hex("20 06 00 0c 00 00 07 00 00 13 00 01 01");
     resp.truncate(12);

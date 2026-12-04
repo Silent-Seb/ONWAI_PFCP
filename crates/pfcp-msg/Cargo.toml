@@ -12,5 +12,8 @@ description = "PFCP (3GPP TS 29.244) messages and grouped information elements, 
 pfcp-wire = { path = "../pfcp-wire" }
 pfcp-ie = { path = "../pfcp-ie" }
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true
