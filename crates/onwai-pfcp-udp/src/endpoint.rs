@@ -1,5 +1,6 @@
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
 
 use onwai_pfcp::msg::ie::Cause;
@@ -66,10 +67,30 @@ struct Driver {
     socket: UdpSocket,
     commands: mpsc::Receiver<Command>,
     events: mpsc::UnboundedSender<Event>,
+    queue: Arc<Queue>,
     waiters: Vec<(Key, oneshot::Sender<Result<Event, Error>>)>,
     impairment: Impairment,
     /// The socket is an IPv6 one (see [`to_wire`]).
     v6: bool,
+}
+
+/// How many events wait for the application, and how many were dropped.
+#[derive(Debug, Default)]
+struct Queue {
+    queued: AtomicUsize,
+    dropped: AtomicU64,
+}
+
+/// When this many events wait for the application, the events that only report something that was dropped or repeated (a datagram that
+/// was discarded, findings about a message, a duplicate request) are not queued any more: anyone who can send datagrams to the port could
+/// otherwise fill the memory with them. Every other event is always queued.
+const NOISE_LIMIT: usize = 4096;
+
+fn is_noise(e: &Event) -> bool {
+    matches!(
+        e,
+        Event::Discarded { .. } | Event::Findings { .. } | Event::DuplicateRequest { .. }
+    )
 }
 
 fn now() -> Instant {
@@ -136,6 +157,16 @@ impl Driver {
                 None => Error::Closed,
             }));
         }
+    }
+
+    /// Queue an event for the application (see [`NOISE_LIMIT`]).
+    fn emit(&self, e: Event) {
+        if is_noise(&e) && self.queue.queued.load(Ordering::Relaxed) >= NOISE_LIMIT {
+            self.queue.dropped.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        self.queue.queued.fetch_add(1, Ordering::Relaxed);
+        let _ = self.events.send(e);
     }
 
     fn command(&mut self, c: Command) {
@@ -213,7 +244,7 @@ impl Driver {
                 }),
             ),
             _ => {
-                let _ = self.events.send(e);
+                self.emit(e);
                 return;
             }
         };
@@ -222,14 +253,14 @@ impl Driver {
                 let (_, w) = self.waiters.swap_remove(i);
                 if w.is_closed() {
                     // the future was dropped (a timeout around it, say): the outcome is the application's event
-                    let _ = self.events.send(e);
+                    self.emit(e);
                 } else {
                     let _ = w.send(result.map(|()| e));
                 }
             }
             // nobody waits (the future was dropped, or a peer's association setup): the application gets the event
             None => {
-                let _ = self.events.send(e);
+                self.emit(e);
             }
         }
     }
@@ -247,6 +278,7 @@ fn key_of(ip: IpAddr, kind: RequestKind, seq: SeqNo) -> Key {
 pub struct Endpoint {
     commands: mpsc::Sender<Command>,
     events: mpsc::UnboundedReceiver<Event>,
+    queue: Arc<Queue>,
     local: SocketAddr,
     task: JoinHandle<()>,
 }
@@ -271,11 +303,13 @@ impl Endpoint {
         let local = socket.local_addr()?;
         let (commands, command_rx) = mpsc::channel(256);
         let (event_tx, events) = mpsc::unbounded_channel();
+        let queue = Arc::new(Queue::default());
         let driver = Driver {
             node: Node::new(cfg),
             socket,
             commands: command_rx,
             events: event_tx,
+            queue: queue.clone(),
             waiters: Vec::new(),
             impairment,
             v6: local.is_ipv6(),
@@ -284,6 +318,7 @@ impl Endpoint {
         Ok(Endpoint {
             commands,
             events,
+            queue,
             local,
             task,
         })
@@ -296,12 +331,26 @@ impl Endpoint {
 
     /// The next event that no future consumed; `None` after shutdown.
     pub async fn next_event(&mut self) -> Option<Event> {
-        self.events.recv().await
+        let e = self.events.recv().await;
+        if e.is_some() {
+            self.queue.queued.fetch_sub(1, Ordering::Relaxed);
+        }
+        e
     }
 
     /// An event that is already there.
     pub fn try_next_event(&mut self) -> Option<Event> {
-        self.events.try_recv().ok()
+        let e = self.events.try_recv().ok();
+        if e.is_some() {
+            self.queue.queued.fetch_sub(1, Ordering::Relaxed);
+        }
+        e
+    }
+
+    /// How many events were not queued because the application left 4096 of them unread: only the ones about discarded datagrams,
+    /// findings and duplicate requests are dropped that way, never one that carries a request or the end of an association.
+    pub fn dropped_events(&self) -> u64 {
+        self.queue.dropped.load(Ordering::Relaxed)
     }
 
     /// Stop the task and wait for it, which closes the socket.

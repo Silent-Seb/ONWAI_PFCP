@@ -279,6 +279,28 @@ async fn a_heartbeat_interval_of_duration_max_means_no_heartbeats() {
     assert!(cp.with_node(|n, _| n.associations().count()).await.unwrap() == 1);
 }
 
+/// Garbage datagrams, which the application does not read events for, cannot fill the memory: past a limit they are not queued.
+#[tokio::test]
+async fn a_flood_of_garbage_does_not_grow_the_event_queue_without_bound() {
+    let (_cp_s, _cp_c, up_s, up_c) = setup(Interface::N4, "127.0.0.1").await.unwrap();
+    let addr = up_s.local_addr().unwrap();
+    let mut up = Endpoint::from_socket(up_s, up_c).unwrap();
+    let sender = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    for i in 0..8000u32 {
+        sender.send_to(&[0xff], addr).await.unwrap();
+        if i % 100 == 0 {
+            tokio::task::yield_now().await;
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut queued = 0;
+    while up.try_next_event().is_some() {
+        queued += 1;
+    }
+    assert!(queued <= 4096, "{queued} events queued");
+    assert!(up.dropped_events() > 0, "{queued} queued, none dropped");
+}
+
 /// Does a socket bound to `[::]` carry IPv4 on this host (dual stack)? Linux does unless `bindv6only` is set.
 fn dual_stack_available() -> bool {
     std::fs::read_to_string("/proc/sys/net/ipv6/bindv6only").is_ok_and(|s| s.trim() == "0")

@@ -83,3 +83,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   the crate docs say that the source address of a response is chosen by the kernel (clause 4.3.3 asks for the request's destination address; only a difference on multihomed hosts with a wildcard socket).
 - **Fixed (`onwai-pfcp`), huge durations:** `Duration::MAX` (or any value that does not fit an `Instant`) as `t1`, `response_cache_ttl`, `heartbeat.interval`, `urss_release_timer` or a graceful release
   period panicked ("overflow when adding duration to instant"); such a time is now far in the future (the usual way to say "never").
+- **`onwai-pfcp-udp`, event queue:** garbage datagrams could fill the memory through `Event::Discarded` when the application did not read its events. Past 4096 waiting events, the events that only report
+  discarded datagrams, findings and duplicate requests are dropped and counted (`Endpoint::dropped_events`); all others are still queued.

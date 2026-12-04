@@ -20,7 +20,7 @@
 //!   [`Message`](onwai_pfcp::msg::Message) or an [`Error`]; T1/N1 retransmission, duplicate handling, heartbeats, restart detection,
 //!   throttling and bundling are the node's and need nothing from the caller.
 //! * **Events** that no future consumed (requests of the peer that the application must answer, `PeerRestarted`, `PathFailure`,
-//!   `LoadUpdated`, ...) come from [`Endpoint::next_event`]. The queue is unbounded: drain it. Requests of the peer carry a
+//!   `LoadUpdated`, ...) come from [`Endpoint::next_event`]. Drain it: past 4096 waiting events the ones that only report discarded datagrams, findings and duplicate requests are dropped (counted by [`Endpoint::dropped_events`]), every other event is always queued. Requests of the peer carry a
 //!   `RequestId`; answer with [`Endpoint::respond`] or [`Endpoint::respond_session`].
 //! * [`Endpoint::with_node`] runs a closure on the node for anything that has no method here (load and overload advertising, reading
 //!   the association table, ...).
