@@ -79,6 +79,43 @@ pub enum SetupMessage {
     Response(Box<AssociationSetupResponse>),
 }
 
+/// What a UP function said about itself in the Association messages besides its features, as the CP function has to keep it: set by the
+/// Association Setup Request or Response and, for each part, **replaced** by an Association Update Request or Response that carries it
+/// (clause 6.2.7.3.2: the packet inspection functionalities and the operator configurable UPF capabilities; the UE IP address pool
+/// information and the N6 delay measurement protocols are overwritten the same way).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UpfCapabilities {
+    pub upf_instance_id: Option<pfcp_msg::ie::NfInstanceId>,
+    pub ue_ip_address_pools: Vec<pfcp_msg::UeIpAddressPoolInformation>,
+    pub n6_delay_measurement_protocols: Option<pfcp_msg::ie::N6DelayMeasurementProtocols>,
+    pub operator_capabilities: Vec<pfcp_msg::ie::OperatorConfigurableUpfCapability>,
+    pub packet_inspection: Option<pfcp_msg::ie::PacketInspectionFunctionality>,
+}
+
+impl UpfCapabilities {
+    /// Replace the parts that an update carries.
+    fn replace_with(
+        &mut self,
+        pools: &[pfcp_msg::UeIpAddressPoolInformation],
+        n6: &Option<pfcp_msg::ie::N6DelayMeasurementProtocols>,
+        operator: &[pfcp_msg::ie::OperatorConfigurableUpfCapability],
+        inspection: &Option<pfcp_msg::ie::PacketInspectionFunctionality>,
+    ) {
+        if !pools.is_empty() {
+            self.ue_ip_address_pools = pools.to_vec();
+        }
+        if n6.is_some() {
+            self.n6_delay_measurement_protocols = n6.clone();
+        }
+        if !operator.is_empty() {
+            self.operator_capabilities = operator.to_vec();
+        }
+        if inspection.is_some() {
+            self.packet_inspection = inspection.clone();
+        }
+    }
+}
+
 /// What the node knows about an established association.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -102,6 +139,8 @@ pub struct AssociationInfo {
     /// address pools, operator configurable UPF capabilities, packet inspection capabilities, ...). Association Update Requests are
     /// delivered by [`Event::AssociationUpdated`] and are not merged into it.
     pub setup: Option<SetupMessage>,
+    /// What the UP function said about itself besides its features, kept up to date by its setup and update messages.
+    pub capabilities: UpfCapabilities,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1626,6 +1665,7 @@ impl Node {
                 smf_set_id: None,
                 alternative_smf_ips: Vec::new(),
                 setup: None,
+                capabilities: UpfCapabilities::default(),
             },
             aliases,
             alternatives: Vec::new(),
@@ -1771,7 +1811,15 @@ impl Node {
             &r.alternative_smf_ip_address,
         );
         if let Some(i) = self.assoc_idx(from.ip()) {
-            self.assocs[i].info.setup = Some(SetupMessage::Request(Box::new(r.clone())));
+            let a = &mut self.assocs[i].info;
+            a.setup = Some(SetupMessage::Request(Box::new(r.clone())));
+            a.capabilities = UpfCapabilities {
+                upf_instance_id: r.upf_instance_id,
+                ue_ip_address_pools: r.ue_ip_address_pool_information.clone(),
+                n6_delay_measurement_protocols: r.n6_delay_measurement_protocols.clone(),
+                operator_capabilities: r.operator_configurable_upf_capability.clone(),
+                packet_inspection: r.packet_inspection_functionality.clone(),
+            };
         }
         let retention = r.pfcp_session_retention_information.is_some();
         let mut resp = AssociationSetupResponse::new(
@@ -1921,6 +1969,12 @@ impl Node {
         );
         self.send(from, &m);
         self.take_ue_ip_usage(now, idx, &r.ue_ip_address_usage_information);
+        self.assocs[idx].info.capabilities.replace_with(
+            &r.ue_ip_address_pool_information,
+            &r.n6_delay_measurement_protocols,
+            &r.operator_configurable_upf_capability,
+            &r.packet_inspection_functionality,
+        );
         self.event(Event::AssociationUpdated {
             peer,
             request: Box::new(r.clone()),
@@ -2104,7 +2158,15 @@ impl Node {
                     &r.alternative_smf_ip_address,
                 );
                 if let Some(i) = self.assoc_idx(p.to.ip()) {
-                    self.assocs[i].info.setup = Some(SetupMessage::Response(Box::new(r.clone())));
+                    let a = &mut self.assocs[i].info;
+                    a.setup = Some(SetupMessage::Response(Box::new(r.clone())));
+                    a.capabilities = UpfCapabilities {
+                        upf_instance_id: r.upf_instance_id,
+                        ue_ip_address_pools: r.ue_ip_address_pool_information.clone(),
+                        n6_delay_measurement_protocols: r.n6_delay_measurement_protocols.clone(),
+                        operator_capabilities: r.operator_configurable_upf_capability.clone(),
+                        packet_inspection: r.packet_inspection_functionality.clone(),
+                    };
                 }
                 let retained = r
                     .pfcpasrsp_flags
@@ -2132,6 +2194,12 @@ impl Node {
             (Body::AssociationUpdateResponse(r), RequestKind::AssociationUpdate) => {
                 if accepted && let Some(i) = self.assoc_idx(p.ip) {
                     self.take_ue_ip_usage(now, i, &r.ue_ip_address_usage_information);
+                    self.assocs[i].info.capabilities.replace_with(
+                        &[],
+                        &r.n6_delay_measurement_protocols,
+                        &r.operator_configurable_upf_capability,
+                        &r.packet_inspection_functionality,
+                    );
                 }
                 self.event(Event::Response {
                     peer: p.to,

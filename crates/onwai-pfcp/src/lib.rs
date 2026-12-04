@@ -60,6 +60,7 @@ pub use load::{
 pub use node::{
     AssociationInfo, DownReason, Dropped, Event, Failure, Node, NodeError, Output, PeerFeatures,
     RequestId, RequestKind, SendOptions, SessionRequest, SetupFailure, SetupMessage, UeIpUsage,
+    UpfCapabilities,
 };
 pub use pfcp_msg as msg;
 pub use pfd::PfdStore;

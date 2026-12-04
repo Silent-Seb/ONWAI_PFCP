@@ -2384,3 +2384,81 @@ fn the_setup_message_of_the_peer_is_kept_with_the_association() {
     };
     assert_eq!(r.upf_instance_id, Some(instance));
 }
+
+#[test]
+fn an_association_update_replaces_what_it_carries_of_the_upf_capabilities() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| {
+        c.packet_inspection =
+            Some(PacketInspectionFunctionality::new().with(PacketInspectionFunctionality::IPBD));
+        c.operator_capabilities = vec![OperatorConfigurableUpfCapability(b"cap-a".to_vec())];
+    });
+    setup_from(now, &mut cp, &mut up);
+    let caps = cp
+        .node
+        .association(up.addr.ip())
+        .unwrap()
+        .capabilities
+        .clone();
+    assert_eq!(caps.operator_capabilities.len(), 1);
+    assert!(
+        caps.packet_inspection
+            .as_ref()
+            .unwrap()
+            .contains(PacketInspectionFunctionality::IPBD)
+    );
+    // an update with new operator capabilities replaces them and leaves the packet inspection alone
+    up.node
+        .update_association(now, cp.addr.ip(), |r| {
+            r.operator_configurable_upf_capability = vec![
+                OperatorConfigurableUpfCapability(b"cap-b".to_vec()),
+                OperatorConfigurableUpfCapability(b"cap-c".to_vec()),
+            ];
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    let caps = cp
+        .node
+        .association(up.addr.ip())
+        .unwrap()
+        .capabilities
+        .clone();
+    assert_eq!(caps.operator_capabilities.len(), 2);
+    assert_eq!(caps.operator_capabilities[0].0, b"cap-b");
+    assert!(
+        caps.packet_inspection
+            .as_ref()
+            .unwrap()
+            .contains(PacketInspectionFunctionality::IPBD)
+    );
+    // an update with new packet inspection capabilities replaces those and leaves the operator capabilities alone
+    up.node
+        .update_association(now, cp.addr.ip(), |r| {
+            r.packet_inspection_functionality = Some(
+                PacketInspectionFunctionality::new().with(PacketInspectionFunctionality::DPID),
+            );
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+    let caps = cp
+        .node
+        .association(up.addr.ip())
+        .unwrap()
+        .capabilities
+        .clone();
+    assert!(
+        caps.packet_inspection
+            .as_ref()
+            .unwrap()
+            .contains(PacketInspectionFunctionality::DPID)
+    );
+    assert!(
+        !caps
+            .packet_inspection
+            .as_ref()
+            .unwrap()
+            .contains(PacketInspectionFunctionality::IPBD)
+    );
+    assert_eq!(caps.operator_capabilities.len(), 2);
+}

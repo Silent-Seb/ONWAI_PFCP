@@ -139,3 +139,6 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **The setup message of the peer is kept (`AssociationInfo::setup`):** what a UP function says in its Association Setup Request or Response besides its features (UPF Instance ID, UE IP address pool information, operator
   configurable UPF capabilities, packet inspection capabilities, STAMP/TWAMP settings) reached the application nowhere when the CP function was the one that set the association up (`AssociationUp` carries the features only).
   **Changed:** new `AssociationInfo` field and `onwai_pfcp::SetupMessage`.
+- **UPF capabilities replaced by updates (clause 6.2.7.3.2):** a CP function "shall replace any earlier stored Packet Inspection functionalities ... and Operator Configurable UPF Capabilities" by those of an Association Update;
+  `AssociationInfo::capabilities` (`UpfCapabilities`) keeps them, with the UPF Instance ID, the UE IP address pools and the N6 delay measurement protocols, set by the setup message and replaced part by part by an update request or
+  response. **Changed:** new `AssociationInfo` field.
