@@ -53,6 +53,14 @@ Most of the 101 flagged samples were Wireshark having no decoder for the IE, or 
 The same review fixed three things in the library: requests that wait for the application's answer are now forgotten after `response_cache_ttl` and when their
 association ends; `Snssai::new` refuses an SD above 24 bits instead of dropping its high bits; the PMF doubt above is documented.
 
+## A spot check of the later additions with Wireshark
+
+The messages that came after the full-capture check were shown to Wireshark 4.6.9 once (a throwaway example and `text2pcap`, not kept): the Sxc Session Establishment Request of `profile::tdf` (UE IP Address with the
+S/D flag clear in the uplink PDR and set in the downlink PDR, Application ID, MBR 1000/8000 kbps, Reporting Triggers Start and Stop of Traffic), a PFD Management Response with the cause "Request partially accepted", a Session
+Set Modification Request with its Alternative SMF IP Address, and an Association Update Request with SARR and a Graceful Release Period of 10 minutes. Nothing was malformed and every value was the one built; the only note was
+Wireshark's own "IE not decoded yet" for PFD Partial Failure Information (IE type 397, beyond its table). The SMF Set ID and Alternative SMF IP Address of the Association Setup are in `dump_pcap` and so in the
+capture that `tools/check_wireshark.py` checks.
+
 ## What fuzzing and property tests found
 
 * **A truncated message was judged differently from a complete one** (found by `node_datagrams` in its first minute): when the Length field
