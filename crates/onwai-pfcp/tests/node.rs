@@ -1438,3 +1438,45 @@ fn the_recovery_time_stamp_of_a_session_establishment_request_is_compared_like_t
         "{out:?}"
     );
 }
+
+#[test]
+fn a_heartbeat_with_a_source_ip_address_ie_carries_the_stamp_of_that_address() {
+    let now = Instant::now();
+    let (cp, mut up) = pair(now);
+    up.take();
+    let hb = |seq: u32, rts: u32, source: Option<[u8; 4]>| {
+        let mut r = onwai_pfcp::msg::HeartbeatRequest::new(RecoveryTimeStamp(NtpTimestamp(
+            0xe000_0000 + rts,
+        )));
+        r.source_ip_address = source.map(|a| SourceIpAddress {
+            ipv4: Some(a.into()),
+            ipv6: None,
+            mask_prefix_length: None,
+        });
+        Message::node(SeqNo::new(seq).unwrap(), Body::HeartbeatRequest(r))
+            .encode()
+            .unwrap()
+    };
+    up.node.handle_datagram(now, cp.addr, &hb(1, 5, None));
+    // another source address on the datagram (a NAT device), the IE names the CP function: its stamp is compared, it has restarted
+    let natted: SocketAddr = "127.0.0.9:8805".parse().unwrap();
+    up.node
+        .handle_datagram(now, natted, &hb(2, 6, Some([127, 0, 0, 1])));
+    let out = up.node.drain_output();
+    assert!(
+        out.iter().any(|o| matches!(
+            o,
+            Output::Event(Event::PeerRestarted {
+                current: NtpTimestamp(0xe000_0006),
+                ..
+            })
+        )),
+        "{out:?}"
+    );
+    // and the response goes to the address the datagram came from
+    assert!(
+        out.iter()
+            .any(|o| matches!(o, Output::Send { to, .. } if *to == natted)),
+        "{out:?}"
+    );
+}

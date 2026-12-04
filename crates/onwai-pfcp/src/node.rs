@@ -1412,7 +1412,14 @@ impl Node {
         header: Header,
         r: &HeartbeatRequest,
     ) {
-        let idx = self.assoc_idx(from.ip());
+        // the stamp belongs to the entity at the source address of the message, or, when a NAT device sits in between, at the address of
+        // the Source IP Address IE (TS 23.007 clause 19A)
+        let owner = r
+            .source_ip_address
+            .as_ref()
+            .and_then(|s| s.ipv4.map(IpAddr::V4).or(s.ipv6.map(IpAddr::V6)))
+            .unwrap_or(from.ip());
+        let idx = self.assoc_idx(owner);
         let mut restarted = None;
         if let Some(i) = idx {
             match self.verdict(i, r.recovery_time_stamp.0) {
@@ -1427,6 +1434,9 @@ impl Node {
                 Verdict::Restarted(old) => restarted = Some(old),
                 Verdict::Fine => {}
             }
+        }
+        // the path to the sender works
+        if let Some(i) = self.assoc_idx(from.ip()) {
             self.assocs[i].missed = 0;
         }
         // a heartbeat is always answered, from known peers or not (clause 6.2.2.2)

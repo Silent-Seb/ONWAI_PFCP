@@ -88,3 +88,5 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Restart detection from Session Establishment Requests (TS 23.007 clause 19A):** the optional Recovery Time Stamp of a Session Establishment Request is now compared with the stored one of the peer
   (the entity of the CP F-SEID address), as that clause says (it was only read from Heartbeats): an older stamp drops the request (`Discarded(StaleRecoveryTimeStamp)`), a newer one reports `PeerRestarted`,
   deletes the association and answers Cause 72.
+- **Heartbeat behind a NAT device (TS 23.007 clause 19A):** a Heartbeat Request with a Source IP Address IE now has its Recovery Time Stamp compared with the one stored for that address instead of the
+  datagram's source address (the response still goes to the datagram's source). The node does not send the IE itself.
