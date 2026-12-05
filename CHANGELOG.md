@@ -152,3 +152,4 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Header Handling Reporting Control Info (clause 5.41.2):** like the N6 delay measurement instances it is deleted by providing only its ID; the check of mandatory IEs refused that form (Event Notification URI missing) and now accepts it.
 - **Removal with a null length inside Update rules (clause 5.2.1):** "updating the Rule including the IEs to be removed with a null length": a grouped IE with a null length inside an Update URR, Update FAR, Update PDR, ... is a
   removal, and the check of mandatory IEs no longer reports its mandatory parts as missing (the same empty IE inside a Create rule still does).
+- **Key ID and Shared Secret (clause 8.2.276):** the Key ID has at most 80 octets; the encoder now refuses a longer one (the decoder stays lenient).

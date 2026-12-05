@@ -493,6 +493,17 @@ fn n6_delay_and_security_ies() {
         shared_secret: b"hunter2".to_vec(),
     };
     rt("01 89 00 0b 02 69 64 07 68 75 6e 74 65 72 32", k.clone());
+    // Clause 8.2.276: the Key ID has at most 80 octets.
+    let long = KeyIdAndSharedSecret {
+        key_id: vec![b'k'; 81],
+        shared_secret: b"s".to_vec(),
+    };
+    assert!(encode(&long).is_err(), "81-octet Key ID refused");
+    let ok = KeyIdAndSharedSecret {
+        key_id: vec![b'k'; 80],
+        shared_secret: b"s".to_vec(),
+    };
+    assert!(encode(&ok).is_ok());
     let shown = format!("{k:?} {:?}", HmacKeyStamp(b"hunter2".to_vec()));
     assert!(
         !shown.contains("hunter2") && !shown.contains("68, 75") && !shown.contains("68 75"),

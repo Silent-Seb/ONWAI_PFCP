@@ -592,6 +592,12 @@ impl Ie for KeyIdAndSharedSecret {
             u8::try_from(v.len())
                 .map_err(|_| IeError::invalid("Key ID and Shared Secret", "longer than 255 octets"))
         };
+        if self.key_id.len() > 80 {
+            return Err(IeError::invalid(
+                "Key ID and Shared Secret",
+                "the Key ID is at most 80 octets (clause 8.2.276)",
+            ));
+        }
         w.put_u8(len(&self.key_id)?);
         w.put_bytes(&self.key_id);
         w.put_u8(len(&self.shared_secret)?);
