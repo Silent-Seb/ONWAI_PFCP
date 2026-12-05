@@ -2707,3 +2707,36 @@ fn n6_delay_measurement_instances_are_replaced_stopped_and_added_by_id() {
     update(&mut cp, &mut up, vec![N6::new()]);
     assert!(ids(&up).is_empty());
 }
+
+#[test]
+fn a_t1_of_zero_does_not_send_every_retransmission_at_once() {
+    // T1 is raised to 1 ms: with N1 at its maximum the clock still moves on between transmissions
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| {
+        c.t1 = Duration::ZERO;
+        c.n1 = u32::MAX;
+    });
+    let up = Peer::new(2, Role::UserPlane, 1, |_| {});
+    assert_eq!(cp.node.config().t1, Duration::from_millis(1));
+    cp.node.setup_association(now, up.addr).unwrap();
+    let (mut t, mut sent) = (now, 0usize);
+    let mut steps = 0u32;
+    while let Some(next) = cp.node.poll_timeout() {
+        t = t.max(next);
+        if t > now + Duration::from_millis(100) || steps > 10_000 {
+            break;
+        }
+        cp.node.handle_timeout(t);
+        sent += cp
+            .node
+            .drain_output()
+            .iter()
+            .filter(|o| matches!(o, Output::Send { .. }))
+            .count();
+        steps += 1;
+    }
+    assert!(
+        (90..=110).contains(&sent),
+        "about one transmission per millisecond, got {sent} in 100 ms"
+    );
+}

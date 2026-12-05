@@ -63,7 +63,8 @@ pub struct Config {
     pub up_features: UpFunctionFeatures,
     pub heartbeat: HeartbeatConfig,
     /// T1 of clause 6.4: how long to wait for the response to a request before retransmitting it. Implementation specific in the
-    /// specification; the default is 3 s, as for the GTP control plane.
+    /// specification; the default is 3 s, as for the GTP control plane. A value below 1 ms is raised to 1 ms by [`crate::Node::new`]
+    /// (a T1 of zero would send every retransmission at once).
     pub t1: Duration,
     /// N1 of clause 6.4: how many times a request is retransmitted before the transfer is reported as unsuccessful ("if the total
     /// number of retry attempts is less than N1 times"). The request is thus sent at most `1 + n1` times and the failure is reported

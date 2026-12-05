@@ -583,6 +583,9 @@ impl core::fmt::Debug for Node {
 }
 
 /// How often the datagrams make the node look for expired responses (a timer call always does).
+/// The smallest T1 the node works with: a smaller [`Config::t1`] is raised to it.
+pub(crate) const MIN_T1: Duration = Duration::from_millis(1);
+
 const PRUNE_EVERY: Duration = Duration::from_millis(100);
 
 /// `addr` with another port, everything else (the scope id of a link-local IPv6 address) kept.
@@ -616,6 +619,10 @@ fn timer_duration(t: pfcp_msg::ie::TimerValue) -> Option<Duration> {
 impl Node {
     pub fn new(cfg: Config) -> Node {
         let advertiser = LoadAdvertiser::new(cfg.load_min_step);
+        let mut cfg = cfg;
+        // a T1 of zero would send all `1 + n1` transmissions of a request at the same instant, and with a large N1 `poll_timeout`
+        // would never move on
+        cfg.t1 = cfg.t1.max(MIN_T1);
         Node {
             cfg,
             assocs: Vec::new(),
