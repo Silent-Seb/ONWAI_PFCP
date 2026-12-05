@@ -97,6 +97,38 @@ macro_rules! bytes_ie {
 }
 pub(crate) use bytes_ie;
 
+/// An IE that is an octet string whose text format the clause names: `check` (a function from the octets to `Err(reason)`) is run by
+/// `validate`, i.e. when sending; decoding takes any octets.
+macro_rules! text_ie {
+    (
+        $(#[$meta:meta])*
+        $name:ident, type $ty:expr, $label:expr, check $check:path
+    ) => {
+        $(#[$meta])*
+        #[derive(Clone, PartialEq, Eq, Hash, Debug)]
+        pub struct $name(pub Vec<u8>);
+
+        impl $crate::Ie for $name {
+            const TYPE: u16 = $ty;
+            const NAME: &'static str = $label;
+
+            fn decode_value(data: &[u8]) -> Result<Self, $crate::IeError> {
+                Ok($name(data.to_vec()))
+            }
+
+            fn encode_value(&self, w: &mut ::pfcp_wire::Writer) -> Result<(), $crate::IeError> {
+                w.put_bytes(&self.0);
+                Ok(())
+            }
+
+            fn validate(&self) -> Result<(), $crate::IeError> {
+                $check(&self.0).map_err(|reason| $crate::IeError::invalid($label, reason))
+            }
+        }
+    };
+}
+pub(crate) use text_ie;
+
 /// An IE that is one NTP timestamp in seconds (4 octets, RFC 5905 clause 6).
 macro_rules! ntp_ie {
     ($(#[$meta:meta])* $name:ident, type $ty:expr, $label:expr) => {

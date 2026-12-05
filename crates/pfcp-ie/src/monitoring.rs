@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use pfcp_wire::{Reader, Writer};
 
 use crate::bitmap::bitmap_ie;
-use crate::macros::{bits_ie, bytes_ie, int_ie};
+use crate::macros::{bits_ie, bytes_ie, int_ie, text_ie};
 use crate::util::{read_addrs, write_addrs};
 use crate::{Ie, IeError};
 
@@ -1051,9 +1051,10 @@ bits_ie! {
     MediaRelatedInformationTransferInfo, type 388, "Media Related Information Transfer Info", mask 0x0f
 }
 
-bytes_ie! {
-    /// Metadata (clause 8.2.219): base64 text (TS 29.571 clause 5.5.2) of the metadata for traffic on a service function chain.
-    Metadata, type 322, "Metadata"
+text_ie! {
+    /// Metadata (clause 8.2.219): base64 text (TS 29.571 clause 5.5.2) of the metadata for traffic on a service function chain. Sending
+    /// checks the text format.
+    Metadata, type 322, "Metadata", check crate::util::check_base64
 }
 
 bytes_ie! {
@@ -1061,9 +1062,9 @@ bytes_ie! {
     TlContainer, type 336, "TL-Container"
 }
 
-bytes_ie! {
-    /// URI (clause 8.2.244): an RFC 3986 URI as an octet string.
-    Uri, type 352, "URI"
+text_ie! {
+    /// URI (clause 8.2.244): an RFC 3986 URI as an octet string. Sending checks the characters (no spaces, controls or non-ASCII).
+    Uri, type 352, "URI", check crate::util::check_uri
 }
 
 bytes_ie! {

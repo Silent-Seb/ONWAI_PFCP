@@ -718,3 +718,47 @@ fn flag_ies_that_need_a_bit_set_refuse_an_empty_value_on_encode() {
     assert!(pfcp_ie::strict_value(289, &[2]).is_some());
     assert_eq!(pfcp_ie::strict_value(289, &[3]), None);
 }
+
+#[test]
+fn uri_and_base64_ies_are_checked_for_their_text_format_on_encode() {
+    // RFC 3986 URIs: the examples of the RFC's clause 1.1.2 and a percent-encoded one
+    for ok in [
+        "ftp://ftp.is.co.za/rfc/rfc1808.txt",
+        "http://www.ietf.org/rfc/rfc2396.txt",
+        "ldap://[2001:db8::7]/c=GB?objectClass?one",
+        "mailto:John.Doe@example.com",
+        "tel:+1-816-555-1212",
+        "urn:oasis:names:specification:docbook:dtd:xml:4.1.2",
+        "https://nwdaf.example/notify/a%20b?x=1&y=2#frag",
+    ] {
+        for t in [296u16, 352] {
+            assert!(
+                pfcp_ie::strict_value(t, ok.as_bytes()).is_some(),
+                "{t}: {ok}"
+            );
+        }
+    }
+    for bad in [
+        &b""[..],
+        b"not a uri",
+        b"http://a/\x00",
+        "http://\u{e9}/".as_bytes(),
+        b"http://a/%zz",
+        b"http://a/%4",
+        b"http://a/<b>",
+        b"http://a/\"b\"",
+    ] {
+        for t in [296u16, 352] {
+            assert_eq!(pfcp_ie::strict_value(t, bad), None, "{t}: {bad:?}");
+        }
+    }
+    // base64 (RFC 4648 clause 10 test vectors)
+    for ok in [
+        "", "Zg==", "Zm8=", "Zm9v", "Zm9vYg==", "Zm9vYmE=", "Zm9vYmFy",
+    ] {
+        assert!(pfcp_ie::strict_value(322, ok.as_bytes()).is_some(), "{ok}");
+    }
+    for bad in ["Zg=", "Zg", "Z===", "=Zg=", "Zm9v!A==", "Zg=a", "Zm 9"] {
+        assert_eq!(pfcp_ie::strict_value(322, bad.as_bytes()), None, "{bad}");
+    }
+}

@@ -4,7 +4,7 @@
 use pfcp_wire::{Reader, Writer};
 
 use crate::bitmap::bitmap_ie;
-use crate::macros::{bytes_ie, int_ie, ntp_ie};
+use crate::macros::{bytes_ie, int_ie, ntp_ie, text_ie};
 use crate::{Fqdn, Ie, IeError};
 
 /// The three volume fields of the Volume Threshold, Subsequent Volume Threshold, Volume Quota and Subsequent Volume Quota IEs: flags
@@ -987,9 +987,10 @@ impl Ie for ApnDnn {
     }
 }
 
-bytes_ie! {
-    /// Event Notification URI (clause 8.2.202): an RFC 3986 URI as an octet string, where the UPF sends event notifications.
-    EventNotificationUri, type 296, "Event Notification URI"
+text_ie! {
+    /// Event Notification URI (clause 8.2.202): an RFC 3986 URI as an octet string, where the UPF sends event notifications. Sending
+    /// checks the characters (no spaces, controls or non-ASCII).
+    EventNotificationUri, type 296, "Event Notification URI", check crate::util::check_uri
 }
 
 bytes_ie! {

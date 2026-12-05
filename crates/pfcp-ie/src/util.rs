@@ -174,3 +174,56 @@ impl fmt::Debug for NtpTimestamp {
         )
     }
 }
+
+/// Is this an RFC 3986 URI as text: not empty, only the characters that RFC 3986 allows in a URI (unreserved, reserved and the percent
+/// sign, no spaces, controls or non-ASCII octets), each percent sign followed by two hexadecimal digits? What it means is not checked.
+pub(crate) fn check_uri(data: &[u8]) -> Result<(), &'static str> {
+    if data.is_empty() {
+        return Err("an empty URI");
+    }
+    let mut i = 0;
+    while i < data.len() {
+        let c = data[i];
+        match c {
+            b'%' => {
+                if !(data.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+                    && data.get(i + 2).is_some_and(u8::is_ascii_hexdigit))
+                {
+                    return Err(
+                        "a percent sign without two hexadecimal digits (RFC 3986 clause 2.1)",
+                    );
+                }
+                i += 2;
+            }
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' => {}
+            b'-' | b'.' | b'_' | b'~' | b':' | b'/' | b'?' | b'#' | b'[' | b']' | b'@' | b'!'
+            | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=' => {}
+            _ => return Err("a character that RFC 3986 does not allow in a URI"),
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+/// Is this base64 text as TS 29.571 clause 5.5.2 says ("base64-encoded characters", the OpenAPI format "byte", RFC 4648 clause 4):
+/// the standard alphabet, a length that is a multiple of 4, padding with `=` (at most two) only at the end?
+pub(crate) fn check_base64(data: &[u8]) -> Result<(), &'static str> {
+    if !data.len().is_multiple_of(4) {
+        return Err("base64 text has a multiple of 4 characters (RFC 4648 clause 4)");
+    }
+    let body = data.len()
+        - data
+            .iter()
+            .rev()
+            .take(2)
+            .take_while(|&&c| c == b'=')
+            .count();
+    if data[..body]
+        .iter()
+        .all(|c| c.is_ascii_alphanumeric() || *c == b'+' || *c == b'/')
+    {
+        Ok(())
+    } else {
+        Err("a character outside the base64 alphabet, or padding before the end")
+    }
+}
