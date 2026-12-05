@@ -811,7 +811,8 @@ fn messages_in_the_wrong_direction_or_without_an_association_are_refused() {
             .any(|e| matches!(e, Event::Session { id: Some(_), .. })),
         "{ev:?}"
     );
-    // a node related message other than heartbeat and association setup from a stranger: Cause 72 too
+    // a node related message other than heartbeat and association setup from a stranger: Cause 72 too, except the Association
+    // Release Request, which the UP function always accepts (clause 6.2.8.3)
     let rel = Message::node(
         SeqNo::new(2).unwrap(),
         Body::AssociationReleaseRequest(onwai_pfcp::msg::AssociationReleaseRequest::new(node_id(
@@ -822,7 +823,19 @@ fn messages_in_the_wrong_direction_or_without_an_association_are_refused() {
     .unwrap();
     up.node.handle_datagram(now, addr(7), &rel);
     let out = up.node.drain_output();
-    assert!(out.iter().any(|o| matches!(o, Output::Send { .. })));
+    let Some(Output::Send { data, .. }) = out.iter().find(|o| matches!(o, Output::Send { .. }))
+    else {
+        panic!("{out:?}")
+    };
+    let r = onwai_pfcp::msg::receive(data, Interface::N4);
+    let onwai_pfcp::msg::Received::Delivered(d) = &r[0] else {
+        panic!("{r:?}")
+    };
+    assert_eq!(
+        (d.message.message_type(), d.message.cause()),
+        (10, Some(Cause::REQUEST_ACCEPTED)),
+        "a release of an association that is not there is accepted"
+    );
     assert_eq!(
         up.node.associations().count(),
         1,

@@ -1497,12 +1497,15 @@ impl Node {
                 // everything else needs an association (clause 5.8.3)
                 let Some(idx) = self.assoc_idx(from.ip()) else {
                     if is_request(t) {
-                        self.reply_with(
-                            from,
-                            &header,
-                            Cause::NO_ESTABLISHED_PFCP_ASSOCIATION,
-                            None,
-                        );
+                        // "The UP function always accepts a PFCP Association Release Request" (clause 6.2.8.3): the association the CP
+                        // function wants gone is not there, so the request is accepted; refusing it would leave the CP function
+                        // holding an association the UP function has lost
+                        let cause = if matches!(body, Body::AssociationReleaseRequest(_)) {
+                            Cause::REQUEST_ACCEPTED
+                        } else {
+                            Cause::NO_ESTABLISHED_PFCP_ASSOCIATION
+                        };
+                        self.reply_with(from, &header, cause, None);
                     }
                     self.event(Event::Discarded {
                         from,
