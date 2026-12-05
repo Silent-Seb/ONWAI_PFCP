@@ -100,9 +100,9 @@ pub fn ue_ipv4(addr: Ipv4Addr) -> UeIpAddress {
     ue
 }
 
-/// Does the UE IP Address fit the PDN type (clause 8.2.79 for the types)? An IPv4
-/// session has an IPv4 address and no IPv6 one, an IPv6 session the other way round, an IPv4v6 session at least one of them; the
-/// builders of this module are for these IP types (a Non-IP or Ethernet session has no UE IP Address in its rules).
+/// Does the UE IP Address fit the PDN type (clause 8.2.79 for the types)? An IPv4 session has an IPv4 address and no IPv6 one, an
+/// IPv6 session the other way round, an IPv4v6 session at least one of them; the builders of this module are for these IP types (a
+/// Non-IP or Ethernet session has no UE IP Address in its rules).
 pub fn check_pdn_type(pdn_type: PdnType, ue: &UeIpAddress) -> Result<(), IeError> {
     let (v4, v6) = (ue.ipv4.is_some(), ue.ipv6.is_some());
     let ok = match pdn_type {
