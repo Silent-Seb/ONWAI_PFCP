@@ -457,6 +457,18 @@ impl Ie for UserId {
                 "one or more identities shall be present",
             ));
         }
+        // the IMSI, IMEI and MSISDN are TBCD digits as in TS 29.274 clauses 8.3 (at most 15 digits), 8.10 (IMEI 15 or IMEISV 16
+        // digits) and 8.11 (an E.164 number, at most 15 digits)
+        let check = |value: &Option<Vec<u8>>, min, max| -> Result<(), IeError> {
+            match value {
+                Some(v) => crate::util::check_tbcd(v, min, max)
+                    .map_err(|reason| IeError::invalid("User ID", reason)),
+                None => Ok(()),
+            }
+        };
+        check(&self.imsi, 1, 15)?;
+        check(&self.imei, 15, 16)?;
+        check(&self.msisdn, 1, 15)?;
         Ok(())
     }
 }

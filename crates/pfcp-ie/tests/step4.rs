@@ -476,7 +476,7 @@ fn user_id_figure_8_2_101_1() {
     // PEIF is bit 7, GPSIF bit 6, SUPIF bit 5, NAIF bit 4, IMEIF bit 2
     let all = UserId {
         imsi: Some(vec![1]),
-        imei: Some(vec![2]),
+        imei: Some(hex("10 32 54 76 98 10 32 f4")),
         msisdn: Some(vec![3]),
         nai: Some(vec![4]),
         supi: Some(vec![5]),
@@ -484,9 +484,26 @@ fn user_id_figure_8_2_101_1() {
         pei: Some(vec![7]),
     };
     rt(
-        "00 8d 00 0f 7f 01 01 01 02 01 03 01 04 01 05 01 06 01 07",
+        "00 8d 00 16 7f 01 01 08 10 32 54 76 98 10 32 f4 01 03 01 04 01 05 01 06 01 07",
         all,
     );
+    // TBCD: a digit above 9, the filler anywhere but the last half octet, too many or too few digits (TS 29.274 clauses 8.3, 8.10, 8.11)
+    let with = |imsi: Option<&str>, imei: Option<&str>, msisdn: Option<&str>| UserId {
+        imsi: imsi.map(hex),
+        imei: imei.map(hex),
+        msisdn: msisdn.map(hex),
+        ..UserId::default()
+    };
+    assert!(encode(&with(Some("21 43 65 87 09 21 43 f5"), None, None)).is_ok());
+    assert!(encode(&with(Some("21 43 65 87 09 21 43 65"), None, None)).is_err()); // 16 digits
+    assert!(encode(&with(Some("21 4a"), None, None)).is_err()); // a digit above 9
+    assert!(encode(&with(Some("21 f3 65"), None, None)).is_err()); // a filler inside
+    assert!(encode(&with(Some(""), None, None)).is_err()); // no digit
+    assert!(encode(&with(None, Some("10 32 54 76 98 10 32 f4"), None)).is_ok()); // IMEI, 15 digits
+    assert!(encode(&with(None, Some("10 32 54 76 98 10 32 54"), None)).is_ok()); // IMEISV, 16 digits
+    assert!(encode(&with(None, Some("10 32 54"), None)).is_err());
+    assert!(encode(&with(None, None, Some("94 71 00 12"))).is_ok());
+    assert!(encode(&with(None, None, Some("94 71 00 1b"))).is_err());
     assert!(encode(&UserId::default()).is_err());
     assert!(
         decode::<UserId>("00 8d 00 03 01 08 21")

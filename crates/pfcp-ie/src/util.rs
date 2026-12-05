@@ -227,3 +227,31 @@ pub(crate) fn check_base64(data: &[u8]) -> Result<(), &'static str> {
         Err("a character outside the base64 alphabet, or padding before the end")
     }
 }
+
+/// Are these octets TBCD digits as TS 29.274 clauses 8.3, 8.10 and 8.11 say: two digits per octet (the first in bits 4 to 1), each 0 to 9,
+/// with the filler "1111" allowed only in bits 8 to 5 of the last octet, at least `min_digits` and at most `max_digits` of them?
+pub(crate) fn check_tbcd(
+    data: &[u8],
+    min_digits: usize,
+    max_digits: usize,
+) -> Result<(), &'static str> {
+    let mut digits = 0;
+    for (i, &b) in data.iter().enumerate() {
+        let (lo, hi) = (b & 0x0f, b >> 4);
+        if lo > 9 {
+            return Err("a digit above 9 (TBCD)");
+        }
+        digits += 1;
+        if hi == 0x0f && i + 1 == data.len() {
+            continue;
+        }
+        if hi > 9 {
+            return Err("a digit above 9 or a filler that is not the last half octet (TBCD)");
+        }
+        digits += 1;
+    }
+    if digits < min_digits || digits > max_digits {
+        return Err("a number of digits outside the range the specification gives");
+    }
+    Ok(())
+}
