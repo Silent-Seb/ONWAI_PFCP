@@ -922,7 +922,7 @@ int_ie! {
 
 int_ie! {
     /// RTP Header Extension ID (clause 8.2.235): 1 to 255 (RFC 8285).
-    RtpHeaderExtensionId, type 343, "RTP Header Extension ID", u8
+    RtpHeaderExtensionId, type 343, "RTP Header Extension ID", u8, range 1, 255
 }
 
 int_ie! {

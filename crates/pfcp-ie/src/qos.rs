@@ -471,7 +471,7 @@ bitmap_ie! {
 
 bits_ie! {
     /// PDU Set Importance for N6-unmarked PDUs (clause 8.2.282): a PSI value 1 to 15 in the low 4 bits.
-    PduSetImportanceN6Unmarked, type 403, "PDU Set Importance for N6-unmarked PDUs", mask 0x0f
+    PduSetImportanceN6Unmarked, type 403, "PDU Set Importance for N6-unmarked PDUs", mask 0x0f, range 1, 15
 }
 
 /// DSCP to PPI Mapping Information (clause 8.2.214): the DSCP values (each 6 bits, in octets 6 onward) that map to one Paging Policy
@@ -512,7 +512,7 @@ impl Ie for DscpToPpiMappingInformation {
 
 int_ie! {
     /// Node Level Rule ID (clause 8.2.284): 1 to 255.
-    NodeLevelRuleId, type 406, "Node Level Rule ID", u8
+    NodeLevelRuleId, type 406, "Node Level Rule ID", u8, range 1, 255
 }
 
 bits_ie! {

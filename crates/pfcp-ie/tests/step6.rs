@@ -683,3 +683,15 @@ fn media_moq_and_misc_ies() {
         .is_err()
     );
 }
+
+#[test]
+fn documented_value_ranges_are_enforced_on_encode() {
+    // Clauses 8.2.235, 8.2.282 and 8.2.284: 1 to 255, 1 to 15 and 1 to 255; 0 is not a value.
+    assert!(encode(&RtpHeaderExtensionId(0)).is_err());
+    assert!(encode(&RtpHeaderExtensionId(1)).is_ok());
+    assert!(encode(&NodeLevelRuleId(0)).is_err());
+    assert!(encode(&NodeLevelRuleId(255)).is_ok());
+    assert!(encode(&PduSetImportanceN6Unmarked(0)).is_err());
+    assert!(encode(&PduSetImportanceN6Unmarked(15)).is_ok());
+    assert!(encode(&PduSetImportanceN6Unmarked(16)).is_err());
+}
