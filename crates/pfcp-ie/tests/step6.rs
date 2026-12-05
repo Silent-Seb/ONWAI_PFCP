@@ -783,3 +783,12 @@ fn trace_information_and_apn_dnn_are_checked_for_their_format_on_encode() {
     assert_eq!(pfcp_ie::strict_value(159, &[]), None);
     assert_eq!(pfcp_ie::strict_value(159, &hex("09 69 6e 74")), None);
 }
+
+/// Clause 8.2.39, bit 5 (DNP): the Domain Name fields "shall also be present".
+#[test]
+fn pfd_contents_protocol_needs_the_domain_name() {
+    let with = [0x14, 0, 0, 2, b'a', b'b', 0, 2, b'c', b'd'];
+    let without = [0x10, 0, 0, 2, b'c', b'd'];
+    assert!(pfcp_ie::strict_value(61, &with).is_some());
+    assert!(pfcp_ie::strict_value(61, &without).is_none());
+}

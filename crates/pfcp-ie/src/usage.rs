@@ -837,6 +837,17 @@ impl Ie for PfdContents {
         }
         Ok(())
     }
+
+    fn validate(&self) -> Result<(), IeError> {
+        // Bit 5, DNP: "if this bit is set to 1, the Length of Domain Name and the Domain Name fields shall also be present"
+        if self.domain_name_protocol.is_some() && self.domain_name.is_none() {
+            return Err(IeError::invalid(
+                "PFD Contents",
+                "the Domain Name Protocol needs the Domain Name",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// A PLMN as the three octets of the Trace Information (clause 8.2.108): MCC digit 2 | MCC digit 1, MNC digit 3 | MCC digit 3,
