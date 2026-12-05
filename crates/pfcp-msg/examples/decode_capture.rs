@@ -23,9 +23,9 @@ fn main() {
         eprintln!("cannot read {path}: {e}");
         std::process::exit(1);
     });
-    let mut lines = text.lines().peekable();
-    let from_file = lines
-        .peek()
+    let from_file = text
+        .lines()
+        .next()
         .and_then(|l| l.strip_prefix("# interface: "))
         .map(str::to_string);
     let Some(name) = interface.or(from_file) else {
@@ -40,13 +40,31 @@ fn main() {
         "Sxc" => Interface::Sxc,
         "N4" => Interface::N4,
         "N4mb" => Interface::N4mb,
-        other => panic!("unknown interface {other}"),
+        "SxaSxb" => Interface::SxaSxb,
+        other => {
+            eprintln!("unknown interface {other}: Sxa, Sxb, Sxc, N4, N4mb or SxaSxb");
+            std::process::exit(2);
+        }
     };
-    for line in lines.filter(|l| !l.starts_with('#') && !l.is_empty()) {
-        let (head, hex) = line.split_once(" | ").expect("`<frame> <dir> | <hex>`");
-        let data: Vec<u8> = (0..hex.len() / 2)
-            .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("hex"))
-            .collect();
+    let mut bad_lines = 0;
+    for (n, line) in text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| !l.starts_with('#') && !l.is_empty())
+    {
+        let Some((head, hex)) = line.split_once(" | ") else {
+            eprintln!("line {}: expected `<frame> <dir> | <hex>`", n + 1);
+            bad_lines += 1;
+            continue;
+        };
+        let Some(data) = decode_hex(hex.trim()) else {
+            eprintln!(
+                "line {}: the payload is not an even number of hex digits",
+                n + 1
+            );
+            bad_lines += 1;
+            continue;
+        };
         for r in receive(&data, interface) {
             match r {
                 Received::Delivered(d) => {
@@ -77,4 +95,18 @@ fn main() {
             }
         }
     }
+    if bad_lines > 0 {
+        eprintln!("{bad_lines} line(s) skipped");
+        std::process::exit(1);
+    }
+}
+
+/// The octets of a hex string, or `None` if it has an odd length or a character that is not a hex digit.
+fn decode_hex(hex: &str) -> Option<Vec<u8>> {
+    if !hex.len().is_multiple_of(2) || !hex.is_ascii() {
+        return None;
+    }
+    (0..hex.len() / 2)
+        .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok())
+        .collect()
 }
