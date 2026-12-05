@@ -2148,8 +2148,8 @@ pub struct SessionModificationRequest {
     pub provide_atsss_control_information: Option<ProvideAtsssControlInformation>,
     /// Ethernet Context Information (C; N4).
     pub ethernet_context_information: Option<EthernetContextInformation>,
-    /// Access Availability Information (O; N4).
-    pub access_availability_information: Option<AccessAvailabilityInformation>,
+    /// Access Availability Information (O, repeatable; N4).
+    pub access_availability_information: Vec<AccessAvailabilityInformation>,
     /// Query Packet Rate Status (C, repeatable; Sxb, N4).
     pub query_packet_rate_status: Vec<QueryPacketRateStatusSessionModificationRequest>,
     /// S-NSSAI (O; N4, N4mb).
@@ -2222,7 +2222,7 @@ impl SessionModificationRequest {
             update_srr: Vec::new(),
             provide_atsss_control_information: None,
             ethernet_context_information: None,
-            access_availability_information: None,
+            access_availability_information: Vec::new(),
             query_packet_rate_status: Vec::new(),
             s_nssai: None,
             hplmn_s_nssai: None,
@@ -2285,7 +2285,7 @@ impl Grouped for SessionModificationRequest {
         FieldSpec { field: "update_srr", name: "Update SRR", ie_type: 213, presence: Presence::Conditional, multi: true, appl: [false, false, false, true, false], grouped: true, required: false },
         FieldSpec { field: "provide_atsss_control_information", name: "Provide ATSSS Control Information", ie_type: 220, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: true, required: false },
         FieldSpec { field: "ethernet_context_information", name: "Ethernet Context Information", ie_type: 254, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: true, required: false },
-        FieldSpec { field: "access_availability_information", name: "Access Availability Information", ie_type: 219, presence: Presence::Optional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
+        FieldSpec { field: "access_availability_information", name: "Access Availability Information", ie_type: 219, presence: Presence::Optional, multi: true, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "query_packet_rate_status", name: "Query Packet Rate Status IE within PFCP Session Modification Request", ie_type: 263, presence: Presence::Conditional, multi: true, appl: [false, true, false, true, false], grouped: true, required: false },
         FieldSpec { field: "s_nssai", name: "S-NSSAI", ie_type: 257, presence: Presence::Optional, multi: false, appl: [false, false, false, true, true], grouped: false, required: false },
         FieldSpec { field: "hplmn_s_nssai", name: "HPLMN S-NSSAI", ie_type: 338, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
@@ -2339,7 +2339,7 @@ impl Grouped for SessionModificationRequest {
             update_srr: s.many::<UpdateSrr>(ctx),
             provide_atsss_control_information: s.optional::<ProvideAtsssControlInformation>(ctx),
             ethernet_context_information: s.optional::<EthernetContextInformation>(ctx),
-            access_availability_information: s.optional::<AccessAvailabilityInformation>(ctx),
+            access_availability_information: s.many::<AccessAvailabilityInformation>(ctx),
             query_packet_rate_status: s.many::<QueryPacketRateStatusSessionModificationRequest>(ctx),
             s_nssai: s.optional::<SnssaiIe>(ctx),
             hplmn_s_nssai: s.optional::<HplmnSnssai>(ctx),
@@ -2463,7 +2463,7 @@ impl Grouped for SessionModificationRequest {
         if let Some(v) = &self.ethernet_context_information {
             v.encode_member(Self::NAME, w)?;
         }
-        if let Some(v) = &self.access_availability_information {
+        for v in &self.access_availability_information {
             v.encode_member(Self::NAME, w)?;
         }
         for v in &self.query_packet_rate_status {

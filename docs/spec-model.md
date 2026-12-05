@@ -17,7 +17,7 @@ Rows and how they are read:
   an exact normalised match, a match after stripping the context suffix, the same inside the table's message context, then the row's own name.
   The tool fails if a row is unresolved or ambiguous; the `ALIASES` list in the tool holds the three labels that need a fix by hand
   (`DNN` is IE `APN/DNN`; `Redundant Transmission Detection Parameters` is IE `Redundant Transmission Parameters`; `MAC Addressed Detected` is a typo).
-- **`multi`** is a heuristic: the Condition/Comment column says "Several IEs with the same IE type may be present" (or an equivalent wording).
+- **`multi`** is a heuristic: the Condition/Comment column says "Several IEs with the same IE type may be present" or an equivalent wording ("Two IEs with the same IE type", "Up to two IEs", "may be present up to 16 times", "One IE with this type shall be included per PDR ID"). Check it by listing the rows whose comment mentions repetition and are not `multi`: it is the way six rows that the first wording missed were found.
   The spec has no multiplicity column. The decoder must therefore tolerate a repeated IE that is not flagged `multi` (keep the first, keep the rest raw).
 - **`cont`** marks a continuation line of the previous row (a vertically merged cell: the same IE with a different presence for other
   interfaces, e.g. the N4mb-only source IP address). **`appl`** of a flags IE listed per flag is "applicable" if any line is X.

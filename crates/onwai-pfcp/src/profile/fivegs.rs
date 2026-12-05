@@ -160,11 +160,12 @@ pub fn downlink_data_notification(pdr_id: u16, qfi: Option<u8>) -> SessionReport
     let mut d = DownlinkDataReport::new();
     d.pdr_id.push(PdrId(pdr_id));
     if let Some(q) = qfi {
-        d.downlink_data_service_information = Some(pfcp_msg::ie::DownlinkDataServiceInformation {
-            paging_policy_indication: None,
-            qfi: Some(Qfi(q)),
-            ..Default::default()
-        });
+        d.downlink_data_service_information
+            .push(pfcp_msg::ie::DownlinkDataServiceInformation {
+                paging_policy_indication: None,
+                qfi: Some(Qfi(q)),
+                ..Default::default()
+            });
     }
     r.downlink_data_report = Some(d);
     r

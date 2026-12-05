@@ -742,3 +742,89 @@ fn a_null_length_leaf_ie_in_an_update_rule_is_kept_as_it_came() {
     let m = Message::session(Seid(1), seq(1), Body::SessionModificationRequest(smr));
     assert_eq!(m.encode().unwrap(), b);
 }
+
+/// Encode the IEs of a grouped IE or message body, decode them again and require that nothing is reported and the same octets come out.
+fn regroup<G: Grouped + PartialEq + std::fmt::Debug>(g: &G) -> G {
+    let mut w = pfcp_wire::Writer::new();
+    g.encode_ies(&mut w).unwrap();
+    let ies = parse_ies(w.as_slice()).unwrap();
+    let mut ctx = Ctx::new();
+    let back = G::decode_ies(&ies, &mut ctx).unwrap();
+    assert!(ctx.findings.is_empty(), "{:?}", ctx.findings);
+    assert!(back.extra().is_empty(), "{:?}", back.extra());
+    let mut w2 = pfcp_wire::Writer::new();
+    back.encode_ies(&mut w2).unwrap();
+    assert_eq!(w2.as_slice(), w.as_slice());
+    back
+}
+
+#[test]
+fn the_ies_that_the_tables_allow_several_times_are_not_reported_as_repeated() {
+    // Create PDR: "Two IEs with the same IE type shall be present to represent UE IPv4 Address Pool Identity and UE IPv6 Address
+    // Pool Identity", the IPv4 one first (Table 7.5.2.2-1)
+    let mut pdr = CreatePdr::new(PdrId(1), Pdi::new(SourceInterface::ACCESS));
+    pdr.ue_ip_address_pool_identity = vec![
+        UeIpAddressPoolIdentity(b"pool4".to_vec()),
+        UeIpAddressPoolIdentity(b"pool6".to_vec()),
+    ];
+    assert_eq!(regroup(&pdr).ue_ip_address_pool_identity.len(), 2);
+
+    // Ethernet Packet Filter: "This IE may be present up to 16 times" (Table 7.5.2.2-3)
+    let mut f = EthernetPacketFilter::new();
+    f.mac_address = (0..16u8)
+        .map(|i| MacAddress {
+            source: Some(MacMatch::single(Mac([0, 0, 0, 0, 0, i]))),
+            destination: None,
+        })
+        .collect();
+    assert_eq!(regroup(&f).mac_address.len(), 16);
+
+    // Downlink Data Report: "One IE with this type shall be included per PDR ID reported in the message" (Table 7.5.8.2-1)
+    let mut d = DownlinkDataReport::new();
+    d.pdr_id = vec![PdrId(1), PdrId(2)];
+    d.downlink_data_service_information = [9u8, 5]
+        .iter()
+        .map(|&q| DownlinkDataServiceInformation {
+            paging_policy_indication: None,
+            qfi: Some(Qfi(q)),
+            dl_data_packets_size: None,
+        })
+        .collect();
+    assert_eq!(regroup(&d).downlink_data_service_information.len(), 2);
+
+    // Access Availability Report: "Up to two IEs with the same IE type" (Table 7.5.8.6-2), and the same two in a Session
+    // Modification Request (Table 7.5.4.1-1)
+    let both = [
+        AccessAvailabilityInformation {
+            access_type: AccessAvailabilityInformation::ACCESS_3GPP,
+            availability_status: AccessAvailabilityInformation::BECAME_UNAVAILABLE,
+        },
+        AccessAvailabilityInformation {
+            access_type: AccessAvailabilityInformation::ACCESS_NON_3GPP,
+            availability_status: AccessAvailabilityInformation::BECAME_UNAVAILABLE,
+        },
+    ];
+    let mut r = AccessAvailabilityReport::new();
+    r.access_availability_information = both.to_vec();
+    assert_eq!(regroup(&r).access_availability_information.len(), 2);
+    let mut m = SessionModificationRequest::new();
+    m.access_availability_information = both.to_vec();
+    assert_eq!(regroup(&m).access_availability_information.len(), 2);
+
+    // MPQUIC Parameters: "Two IEs with the same IE type may be included", one for MPQUIC-IP and one for MPQUIC-UDP (Table 7.5.3.7-5)
+    let proxy = |port| {
+        MpquicAddressInformation(ProxyAddress {
+            proxy_type: 0,
+            port,
+            ipv4: Some([192, 0, 2, 1].into()),
+            ipv6: None,
+        })
+    };
+    let mut q = MpquicParameters::new();
+    q.mpquic_link_specific_ip_address = Some(LinkSpecificMultipathIpAddress {
+        ipv4_3gpp: Some([192, 0, 2, 2].into()),
+        ..Default::default()
+    });
+    q.mpquic_address_information = vec![proxy(4433), proxy(4434)];
+    assert_eq!(regroup(&q).mpquic_address_information.len(), 2);
+}

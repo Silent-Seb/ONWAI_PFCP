@@ -39,8 +39,8 @@ pub struct CreatePdr {
     pub packet_replication_and_detection_carry_on_information: Option<PacketReplicationAndDetectionCarryOnInformation>,
     /// IP Multicast Addressing Info (O, repeatable; N4).
     pub ip_multicast_addressing_info: Vec<IpMulticastAddressingInfoSessionEstablishmentRequest>,
-    /// UE IP address Pool Identity (O; Sxb, N4).
-    pub ue_ip_address_pool_identity: Option<UeIpAddressPoolIdentity>,
+    /// UE IP address Pool Identity (O, repeatable; Sxb, N4).
+    pub ue_ip_address_pool_identity: Vec<UeIpAddressPoolIdentity>,
     /// Multipath Applicable Indication (C; N4).
     pub multipath_applicable_indication: Option<MultipathApplicableIndication>,
     /// Transport Delay Reporting (C; N4).
@@ -68,7 +68,7 @@ impl CreatePdr {
             mar_id: None,
             packet_replication_and_detection_carry_on_information: None,
             ip_multicast_addressing_info: Vec::new(),
-            ue_ip_address_pool_identity: None,
+            ue_ip_address_pool_identity: Vec::new(),
             multipath_applicable_indication: None,
             transport_delay_reporting: None,
             rat_type: None,
@@ -93,7 +93,7 @@ impl Grouped for CreatePdr {
         FieldSpec { field: "mar_id", name: "MAR ID", ie_type: 170, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "packet_replication_and_detection_carry_on_information", name: "Packet Replication and Detection Carry-On Information", ie_type: 179, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "ip_multicast_addressing_info", name: "IP Multicast Addressing Info within PFCP Session Establishment Request", ie_type: 188, presence: Presence::Optional, multi: true, appl: [false, false, false, true, false], grouped: true, required: false },
-        FieldSpec { field: "ue_ip_address_pool_identity", name: "UE IP address Pool Identity", ie_type: 177, presence: Presence::Optional, multi: false, appl: [false, true, false, true, false], grouped: false, required: false },
+        FieldSpec { field: "ue_ip_address_pool_identity", name: "UE IP address Pool Identity", ie_type: 177, presence: Presence::Optional, multi: true, appl: [false, true, false, true, false], grouped: false, required: false },
         FieldSpec { field: "multipath_applicable_indication", name: "Multipath Applicable Indication", ie_type: 265, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "transport_delay_reporting", name: "Transport Delay Reporting", ie_type: 271, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: true, required: false },
         FieldSpec { field: "rat_type", name: "RAT Type", ie_type: 275, presence: Presence::Optional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
@@ -115,7 +115,7 @@ impl Grouped for CreatePdr {
             mar_id: s.optional::<MarId>(ctx),
             packet_replication_and_detection_carry_on_information: s.optional::<PacketReplicationAndDetectionCarryOnInformation>(ctx),
             ip_multicast_addressing_info: s.many::<IpMulticastAddressingInfoSessionEstablishmentRequest>(ctx),
-            ue_ip_address_pool_identity: s.optional::<UeIpAddressPoolIdentity>(ctx),
+            ue_ip_address_pool_identity: s.many::<UeIpAddressPoolIdentity>(ctx),
             multipath_applicable_indication: s.optional::<MultipathApplicableIndication>(ctx),
             transport_delay_reporting: s.optional::<TransportDelayReporting>(ctx),
             rat_type: s.optional::<RatType>(ctx),
@@ -159,7 +159,7 @@ impl Grouped for CreatePdr {
         for v in &self.ip_multicast_addressing_info {
             v.encode_member(Self::NAME, w)?;
         }
-        if let Some(v) = &self.ue_ip_address_pool_identity {
+        for v in &self.ue_ip_address_pool_identity {
             v.encode_member(Self::NAME, w)?;
         }
         if let Some(v) = &self.multipath_applicable_indication {
@@ -3689,8 +3689,8 @@ impl Member for UsageReportSessionReportRequest {
 pub struct DownlinkDataReport {
     /// PDR ID (M, repeatable; Sxa, N4, N4mb).
     pub pdr_id: Vec<PdrId>,
-    /// Downlink Data Service Information (C; Sxa, N4).
-    pub downlink_data_service_information: Option<DownlinkDataServiceInformation>,
+    /// Downlink Data Service Information (C, repeatable; Sxa, N4).
+    pub downlink_data_service_information: Vec<DownlinkDataServiceInformation>,
     /// DL Data Packets Size (O; Sxa).
     pub dl_data_packets_size: Option<DlDataPacketsSize>,
     /// DL Data Status (O; N4).
@@ -3704,7 +3704,7 @@ impl DownlinkDataReport {
     pub fn new() -> Self {
         DownlinkDataReport {
             pdr_id: Vec::new(),
-            downlink_data_service_information: None,
+            downlink_data_service_information: Vec::new(),
             dl_data_packets_size: None,
             dl_data_status: None,
             extra: Vec::new(),
@@ -3722,7 +3722,7 @@ impl Grouped for DownlinkDataReport {
     const NAME: &'static str = "Downlink Data Report";
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec { field: "pdr_id", name: "PDR ID", ie_type: 56, presence: Presence::Mandatory, multi: true, appl: [true, false, false, true, true], grouped: false, required: false },
-        FieldSpec { field: "downlink_data_service_information", name: "Downlink Data Service Information", ie_type: 45, presence: Presence::Conditional, multi: false, appl: [true, false, false, true, false], grouped: false, required: false },
+        FieldSpec { field: "downlink_data_service_information", name: "Downlink Data Service Information", ie_type: 45, presence: Presence::Conditional, multi: true, appl: [true, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "dl_data_packets_size", name: "DL Data Packets Size", ie_type: 250, presence: Presence::Optional, multi: false, appl: [true, false, false, false, false], grouped: false, required: false },
         FieldSpec { field: "dl_data_status", name: "Data Status", ie_type: 260, presence: Presence::Optional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
     ];
@@ -3731,7 +3731,7 @@ impl Grouped for DownlinkDataReport {
         let mut s = Slots::new(ies, Self::NAME, Self::FIELDS);
         Ok(DownlinkDataReport {
             pdr_id: s.many::<PdrId>(ctx),
-            downlink_data_service_information: s.optional::<DownlinkDataServiceInformation>(ctx),
+            downlink_data_service_information: s.many::<DownlinkDataServiceInformation>(ctx),
             dl_data_packets_size: s.optional::<DlDataPacketsSize>(ctx),
             dl_data_status: s.optional::<DataStatus>(ctx),
             extra: s.finish(ctx),
@@ -3742,7 +3742,7 @@ impl Grouped for DownlinkDataReport {
         for v in &self.pdr_id {
             v.encode_member(Self::NAME, w)?;
         }
-        if let Some(v) = &self.downlink_data_service_information {
+        for v in &self.downlink_data_service_information {
             v.encode_member(Self::NAME, w)?;
         }
         if let Some(v) = &self.dl_data_packets_size {
@@ -4891,8 +4891,8 @@ pub struct EthernetPacketFilter {
     pub ethernet_filter_id: Option<EthernetFilterId>,
     /// Ethernet Filter Properties (C; N4).
     pub ethernet_filter_properties: Option<EthernetFilterProperties>,
-    /// MAC address (O; N4).
-    pub mac_address: Option<MacAddress>,
+    /// MAC address (O, repeatable; N4).
+    pub mac_address: Vec<MacAddress>,
     /// Ethertype (O; N4).
     pub ethertype: Option<Ethertype>,
     /// C-TAG (O; N4).
@@ -4911,7 +4911,7 @@ impl EthernetPacketFilter {
         EthernetPacketFilter {
             ethernet_filter_id: None,
             ethernet_filter_properties: None,
-            mac_address: None,
+            mac_address: Vec::new(),
             ethertype: None,
             c_tag: None,
             s_tag: None,
@@ -4932,7 +4932,7 @@ impl Grouped for EthernetPacketFilter {
     const FIELDS: &'static [FieldSpec] = &[
         FieldSpec { field: "ethernet_filter_id", name: "Ethernet Filter ID", ie_type: 138, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "ethernet_filter_properties", name: "Ethernet Filter Properties", ie_type: 139, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
-        FieldSpec { field: "mac_address", name: "MAC address", ie_type: 133, presence: Presence::Optional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
+        FieldSpec { field: "mac_address", name: "MAC address", ie_type: 133, presence: Presence::Optional, multi: true, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "ethertype", name: "Ethertype", ie_type: 136, presence: Presence::Optional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "c_tag", name: "C-TAG", ie_type: 134, presence: Presence::Optional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "s_tag", name: "S-TAG", ie_type: 135, presence: Presence::Optional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
@@ -4944,7 +4944,7 @@ impl Grouped for EthernetPacketFilter {
         Ok(EthernetPacketFilter {
             ethernet_filter_id: s.optional::<EthernetFilterId>(ctx),
             ethernet_filter_properties: s.optional::<EthernetFilterProperties>(ctx),
-            mac_address: s.optional::<MacAddress>(ctx),
+            mac_address: s.many::<MacAddress>(ctx),
             ethertype: s.optional::<Ethertype>(ctx),
             c_tag: s.optional::<CTag>(ctx),
             s_tag: s.optional::<STag>(ctx),
@@ -4960,7 +4960,7 @@ impl Grouped for EthernetPacketFilter {
         if let Some(v) = &self.ethernet_filter_properties {
             v.encode_member(Self::NAME, w)?;
         }
-        if let Some(v) = &self.mac_address {
+        for v in &self.mac_address {
             v.encode_member(Self::NAME, w)?;
         }
         if let Some(v) = &self.ethertype {
@@ -7279,8 +7279,8 @@ impl Member for AccessAvailabilityControlInformation {
 /// Fields follow the rows of the table in order; `extra` holds the IEs that were not used, exactly as received.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessAvailabilityReport {
-    /// Access Availability Information (M; N4).
-    pub access_availability_information: Option<AccessAvailabilityInformation>,
+    /// Access Availability Information (M, repeatable; N4).
+    pub access_availability_information: Vec<AccessAvailabilityInformation>,
     /// IEs not used by the fields above (unknown, unexpected, repeated, or malformed optional ones), as received.
     pub extra: Vec<RawIe>,
 }
@@ -7289,7 +7289,7 @@ impl AccessAvailabilityReport {
     /// A value with the mandatory fields given and everything else absent or empty.
     pub fn new() -> Self {
         AccessAvailabilityReport {
-            access_availability_information: None,
+            access_availability_information: Vec::new(),
             extra: Vec::new(),
         }
     }
@@ -7304,19 +7304,19 @@ impl Default for AccessAvailabilityReport {
 impl Grouped for AccessAvailabilityReport {
     const NAME: &'static str = "Access Availability Report";
     const FIELDS: &'static [FieldSpec] = &[
-        FieldSpec { field: "access_availability_information", name: "Access Availability Information", ie_type: 219, presence: Presence::Mandatory, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
+        FieldSpec { field: "access_availability_information", name: "Access Availability Information", ie_type: 219, presence: Presence::Mandatory, multi: true, appl: [false, false, false, true, false], grouped: false, required: false },
     ];
 
     fn decode_ies(ies: &[RawIe], ctx: &mut Ctx) -> Result<Self, MsgError> {
         let mut s = Slots::new(ies, Self::NAME, Self::FIELDS);
         Ok(AccessAvailabilityReport {
-            access_availability_information: s.optional::<AccessAvailabilityInformation>(ctx),
+            access_availability_information: s.many::<AccessAvailabilityInformation>(ctx),
             extra: s.finish(ctx),
         })
     }
 
     fn encode_ies(&self, w: &mut Writer) -> Result<(), MsgError> {
-        if let Some(v) = &self.access_availability_information {
+        for v in &self.access_availability_information {
             v.encode_member(Self::NAME, w)?;
         }
         for e in &self.extra {
@@ -10691,8 +10691,8 @@ impl Member for TrafficParameterMeasurementReport {
 /// Fields follow the rows of the table in order; `extra` holds the IEs that were not used, exactly as received.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MpquicParameters {
-    /// MPQUIC Address Information (M; N4).
-    pub mpquic_address_information: Option<MpquicAddressInformation>,
+    /// MPQUIC Address Information (M, repeatable; N4).
+    pub mpquic_address_information: Vec<MpquicAddressInformation>,
     /// MPQUIC Link-Specific IP Address (M; N4).
     pub mpquic_link_specific_ip_address: Option<LinkSpecificMultipathIpAddress>,
     /// IEs not used by the fields above (unknown, unexpected, repeated, or malformed optional ones), as received.
@@ -10703,7 +10703,7 @@ impl MpquicParameters {
     /// A value with the mandatory fields given and everything else absent or empty.
     pub fn new() -> Self {
         MpquicParameters {
-            mpquic_address_information: None,
+            mpquic_address_information: Vec::new(),
             mpquic_link_specific_ip_address: None,
             extra: Vec::new(),
         }
@@ -10719,21 +10719,21 @@ impl Default for MpquicParameters {
 impl Grouped for MpquicParameters {
     const NAME: &'static str = "MPQUIC Parameters";
     const FIELDS: &'static [FieldSpec] = &[
-        FieldSpec { field: "mpquic_address_information", name: "MPQUIC Address Information", ie_type: 332, presence: Presence::Mandatory, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
+        FieldSpec { field: "mpquic_address_information", name: "MPQUIC Address Information", ie_type: 332, presence: Presence::Mandatory, multi: true, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "mpquic_link_specific_ip_address", name: "Link-Specific Multipath IP Address", ie_type: 229, presence: Presence::Mandatory, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
     ];
 
     fn decode_ies(ies: &[RawIe], ctx: &mut Ctx) -> Result<Self, MsgError> {
         let mut s = Slots::new(ies, Self::NAME, Self::FIELDS);
         Ok(MpquicParameters {
-            mpquic_address_information: s.optional::<MpquicAddressInformation>(ctx),
+            mpquic_address_information: s.many::<MpquicAddressInformation>(ctx),
             mpquic_link_specific_ip_address: s.optional::<LinkSpecificMultipathIpAddress>(ctx),
             extra: s.finish(ctx),
         })
     }
 
     fn encode_ies(&self, w: &mut Writer) -> Result<(), MsgError> {
-        if let Some(v) = &self.mpquic_address_information {
+        for v in &self.mpquic_address_information {
             v.encode_member(Self::NAME, w)?;
         }
         if let Some(v) = &self.mpquic_link_specific_ip_address {

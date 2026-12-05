@@ -198,7 +198,7 @@ fn responses_and_reports() {
     let report = r.downlink_data_report.as_ref().unwrap();
     assert_eq!(report.pdr_id, vec![PdrId(2)]);
     assert_eq!(
-        report.downlink_data_service_information.unwrap().qfi,
+        report.downlink_data_service_information[0].qfi,
         Some(Qfi(9))
     );
 

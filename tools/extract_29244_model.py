@@ -33,7 +33,11 @@ IFACES = ["sxa", "sxb", "sxc", "n4", "n4mb"]
 # phrases of the "Condition / Comment" column that say the IE may occur several times in the same parent
 MULTI = re.compile(
     r"several\s+ie[s]?\b|multiple\s+ie[s]?\b|more\s+than\s+one\s+ie\b|may\s+be\s+present\s+(several|multiple)\s+times"
-    r"|(several|multiple)\s+(such\s+)?(ie|instance)s?\s+(with|within|of)|one\s+or\s+more\s+ie\b|several\s+times",
+    r"|(several|multiple)\s+(such\s+)?(ie|instance)s?\s+(with|within|of)|one\s+or\s+more\s+ie\b|several\s+times"
+    # "Two IEs with the same IE type ...", "Up to two IEs with the same IE type may be present", "This IE may be present up to 16 times",
+    # "One IE with this type shall be included per PDR ID reported"
+    r"|\btwo\s+ies\s+with\s+the\s+same\s+ie\s+type|\bup\s+to\s+(two|\d+)\s+ies\b|\bpresent\s+up\s+to\s+\d+\s+times\b"
+    r"|\bone\s+ie\s+with\s+this\s+type\s+shall\s+be\s+included\s+per\b",
     re.I,
 )
 
