@@ -506,6 +506,13 @@ impl Ie for DscpToPpiMappingInformation {
                 "PPI is 3 bits and a DSCP 6 bits",
             ));
         }
+        // the IE has 2 fixed octets (Table 8.1.2-1): the PPI and at least one DSCP value that maps to it
+        if self.dscp_values.is_empty() {
+            return Err(IeError::invalid(
+                "DSCP to PPI Mapping Information",
+                "no DSCP value maps to the PPI",
+            ));
+        }
         Ok(())
     }
 }

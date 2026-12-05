@@ -354,6 +354,14 @@ macro_rules! mac_list_ie {
             fn encode_value(&self, w: &mut Writer) -> Result<(), IeError> {
                 self.0.encode(w)
             }
+
+            /// "It shall contain a list of MAC address values": the IE has 7 fixed octets (Table 8.1.2-1), the number and one address.
+            fn validate(&self) -> Result<(), IeError> {
+                if self.0.addresses.is_empty() {
+                    return Err(IeError::invalid($label, "no MAC address in the list"));
+                }
+                Ok(())
+            }
         }
     };
 }

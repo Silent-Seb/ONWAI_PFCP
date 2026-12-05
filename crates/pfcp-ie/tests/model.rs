@@ -177,3 +177,50 @@ fn every_leaf_ie_has_a_valid_sample() {
     }
     assert!(none.is_empty(), "no sample found for: {none:?}");
 }
+
+/// Table 8.1.2-1 gives the number of fixed octets of each IE ("the minimum length of fixed octets defined for the IE"): a value that
+/// the encoder accepts is never shorter. The FQ-CSID is the one exception, it has a null-length form (a removal, clause 8.2.43).
+#[test]
+fn no_strictly_valid_value_is_shorter_than_the_fixed_octets_of_its_ie() {
+    let mut seed = 0x1234_5678_9abc_def0u64;
+    let mut rnd = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let mut checked = 0;
+    for row in model("ie_types.json").as_array().unwrap() {
+        let (Some(t), Some(Ok(fixed))) = (
+            row["type"].as_u64(),
+            row["fixed_octets"].as_str().map(str::parse::<usize>),
+        ) else {
+            continue;
+        };
+        let t = t as u16;
+        if t == 65 || !IMPLEMENTED.iter().any(|(x, _)| *x == t) {
+            continue;
+        }
+        checked += 1;
+        for _ in 0..3000 {
+            let len = (rnd() % 24) as usize;
+            let mode = rnd() % 4;
+            let data: Vec<u8> = (0..len)
+                .map(|_| match mode {
+                    0 => 0,
+                    1 => rnd() as u8,
+                    2 => (rnd() % 4) as u8,
+                    _ => 0xff,
+                })
+                .collect();
+            if let Some(v) = strict_value(t, &data) {
+                assert!(
+                    v.len() >= fixed,
+                    "IE type {t} ({}): {v:02x?} is shorter than its {fixed} fixed octets",
+                    row["name"]
+                );
+            }
+        }
+    }
+    assert!(checked > 200, "{checked} IEs checked");
+}
