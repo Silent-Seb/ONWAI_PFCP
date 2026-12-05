@@ -55,6 +55,11 @@ the peers) under (peer address and port, sequence number, request type). The sam
 (`answered: false`). The kept request is compared with the new one: a *different* request with the same sequence number (a peer that restarted
 and counts from 1 again) is processed. The cache is pruned whenever the node is called; it adds no timer to `poll_timeout`.
 
+**MPAS (clause 5.22.3) and the release rules (caller's duty).** With several associations between a UPF and the SMFs of one SMF set, the specification keeps the PFCP sessions
+when one association is released unless it is the last one of the set (clauses 6.2.8.1 to 6.2.8.3) and forbids the Enhanced PFCP Association Release (clause 5.18) in the same
+case. The node keeps no sessions, so the first rule is the application's (it sees `AssociationDown` and `Node::associations`); the second is also left to the caller: the node
+sends the release preparation and URSS flags it is told to send and does not look at the other associations of the SMF set.
+
 **Limits on state.** `Config::max_associations` (default 1024) caps the associations: an Association Setup Request from a peer that would be one more gets the
 response with Cause 75 "No resources available" and the application gets `Event::AssociationRefused`; a peer that already has an association (same IP address or Node ID)
 replaces it and is never refused; our own `setup_association` towards one more peer fails at once with `NodeError::AssociationLimit` (through the endpoint:
