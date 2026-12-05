@@ -182,6 +182,59 @@ fn fivegs_pdu_session_establishment_on_n4() {
 }
 
 #[test]
+fn the_session_builders_refuse_a_ue_ip_address_that_does_not_fit_the_pdn_type() {
+    let v6 = {
+        let mut ue = UeIpAddress::new();
+        ue.ipv6 = Some(UeAddr::Choose);
+        ue
+    };
+    let both = {
+        let mut ue = rules::ue_ipv4_choose();
+        ue.ipv6 = Some(UeAddr::Choose);
+        ue
+    };
+    let cases = [
+        (PdnType::IPV4, rules::ue_ipv4_choose(), true),
+        (PdnType::IPV4, v6, false),
+        (PdnType::IPV4, both, false),
+        (PdnType::IPV6, v6, true),
+        (PdnType::IPV6, rules::ue_ipv4_choose(), false),
+        (PdnType::IPV4V6, both, true),
+        (PdnType::IPV4V6, v6, true),
+        (PdnType::IPV4V6, UeIpAddress::new(), false),
+        (PdnType::ETHERNET, rules::ue_ipv4_choose(), false),
+        (PdnType::NON_IP, rules::ue_ipv4_choose(), false),
+    ];
+    for (pdn_type, ue_ip, ok) in cases {
+        let mut s = pdu_session(None);
+        s.pdn_type = pdn_type;
+        s.ue_ip = ue_ip;
+        assert_eq!(
+            fivegs::pdu_session_establishment(&s).is_ok(),
+            ok,
+            "5G {pdn_type:?} {ue_ip:?}"
+        );
+        let b = eps::PgwBearer {
+            pgw_c_node_id: node(1),
+            pgw_c_f_seid: smf_fseid(),
+            apn: "internet",
+            pdn_type,
+            ue_ip,
+            s5u_local: rules::choose_teid(true, false),
+            sgw: None,
+            mbr_kbps: None,
+            gbr_kbps: None,
+            volume_threshold: None,
+        };
+        assert_eq!(
+            eps::sxb_session_establishment(&b).is_ok(),
+            ok,
+            "4G {pdn_type:?} {ue_ip:?}"
+        );
+    }
+}
+
+#[test]
 fn fivegs_uplink_classifier_branch() {
     let (pdr, far) = fivegs::ul_cl_branch(
         3,

@@ -84,6 +84,7 @@ pub struct PgwBearer<'a> {
 pub fn sxb_session_establishment(
     b: &PgwBearer<'_>,
 ) -> Result<SessionEstablishmentRequest, IeError> {
+    rules::check_pdn_type(b.pdn_type, &b.ue_ip)?;
     let apn = NetworkInstance::from_dotted(b.apn)?;
     let mut req = SessionEstablishmentRequest::new(b.pgw_c_node_id.clone(), b.pgw_c_f_seid);
     req.apn_dnn = Some(ApnDnn::from_dotted(b.apn)?);

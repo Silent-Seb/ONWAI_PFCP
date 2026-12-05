@@ -8,6 +8,7 @@ use pfcp_msg::ie::{
     Precedence, QerId, Qfi, ReportingTriggers, SourceInterface, UeAddr, UeIpAddress, UrrId,
     VolumeThreshold, VolumeValues,
 };
+use pfcp_msg::ie::{IeError, PdnType};
 use pfcp_msg::{CreateFar, CreatePdr, CreateQer, CreateUrr, ForwardingParameters, Pdi};
 
 /// A GTP-U tunnel end point of the peer: the TEID and address that the user plane sends to.
@@ -97,6 +98,32 @@ pub fn ue_ipv4(addr: Ipv4Addr) -> UeIpAddress {
     let mut ue = UeIpAddress::new();
     ue.ipv4 = Some(UeAddr::Address(addr));
     ue
+}
+
+/// Does the UE IP Address fit the PDN type (clause 8.2.79 for the types)? An IPv4
+/// session has an IPv4 address and no IPv6 one, an IPv6 session the other way round, an IPv4v6 session at least one of them; the
+/// builders of this module are for these IP types (a Non-IP or Ethernet session has no UE IP Address in its rules).
+pub fn check_pdn_type(pdn_type: PdnType, ue: &UeIpAddress) -> Result<(), IeError> {
+    let (v4, v6) = (ue.ipv4.is_some(), ue.ipv6.is_some());
+    let ok = match pdn_type {
+        PdnType::IPV4 => v4 && !v6,
+        PdnType::IPV6 => v6 && !v4,
+        PdnType::IPV4V6 => v4 || v6,
+        _ => {
+            return Err(IeError::invalid(
+                "PDN Type",
+                "the session builders are for IPv4, IPv6 and IPv4v6 sessions",
+            ));
+        }
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(IeError::invalid(
+            "UE IP Address",
+            "does not fit the PDN type (IPv4: an IPv4 address only; IPv6: an IPv6 address only; IPv4v6: at least one)",
+        ))
+    }
 }
 
 /// A UE IP Address that asks the UP function to allocate an IPv4 address (CHOOSE).

@@ -45,6 +45,7 @@ pub struct PduSession<'a> {
 pub fn pdu_session_establishment(
     s: &PduSession<'_>,
 ) -> Result<SessionEstablishmentRequest, IeError> {
+    rules::check_pdn_type(s.pdn_type, &s.ue_ip)?;
     let dnn = NetworkInstance::from_dotted(s.dnn)?;
     let mut req = SessionEstablishmentRequest::new(s.smf_node_id.clone(), s.smf_f_seid);
     req.apn_dnn = Some(ApnDnn::from_dotted(s.dnn)?);
