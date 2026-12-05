@@ -3,9 +3,9 @@
 
     python3 -I tools/extract_pcap_pfcp.py CAPTURE.pcap --interface N4 [--replace OLD_IP=NEW_IP ...] [--replace-text OLD=NEW ...] > crates/pfcp-msg/tests/captures/NAME.txt
 
-Standard library only. Reads classic pcap (Ethernet, Linux cooked v1/v2, raw IP; save a pcapng with `editcap -F pcap`), IPv4 and IPv6,
+Standard library only. Reads pcap and pcapng (Ethernet with or without VLAN tags, Linux cooked v1/v2, raw IP; microsecond or nanosecond time stamps), IPv4 and IPv6,
 UDP datagrams with source or destination port 8805. Fragmented IP packets are skipped (and reported). The first line of the output is
-`# interface: N4` (Sxa, Sxb, Sxc, N4 or N4mb): the reference point whose tables the messages follow, which a capture does not say.
+`# interface: N4` (Sxa, Sxb, Sxc, N4, N4mb or SxaSxb): the reference point whose tables the messages follow, which a capture does not say.
 Each other line is `<frame> <direction> | <hex of the UDP payload>`; the direction is `->` for the sender of the first datagram and
 `<-` for the other. A datagram may hold several bundled messages (clause 6.5).
 
@@ -23,28 +23,72 @@ import sys
 PFCP_PORT = 8805
 
 
+def pcapng_packets(data):
+    """The packets of a pcapng file: Enhanced and Simple Packet Blocks, with the link type of their interface."""
+    if len(data) < 12 or data[8:12] not in (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4d"):
+        sys.exit("a pcapng file without a valid section header")
+    end = "<" if data[8:12] == b"\x4d\x3c\x2b\x1a" else ">"
+    interfaces, pos, n = [], 0, 0
+    while pos + 12 <= len(data):
+        kind, length = struct.unpack(end + "II", data[pos : pos + 8])
+        if length < 12 or length % 4 or pos + length > len(data):
+            print(f"# the file ends or is damaged at octet {pos}", file=sys.stderr)
+            return
+        body = data[pos + 8 : pos + length - 4]
+        if kind == 0x0A0D0D0A:  # a new section: its interfaces start again
+            interfaces = []
+        elif kind == 1:  # Interface Description Block: link type, reserved, snap length
+            interfaces.append(struct.unpack(end + "HHI", body[:8])[0])
+        elif kind == 6 and len(body) >= 20:  # Enhanced Packet Block
+            interface, _, _, caplen, orig = struct.unpack(end + "IIIII", body[:20])
+            n += 1
+            pkt = body[20 : 20 + caplen]
+            if caplen < orig:
+                print(f"# frame {n}: captured {caplen} of {orig} octets (snap length): the PFCP message may be cut", file=sys.stderr)
+            if interface < len(interfaces):
+                yield n, interfaces[interface], pkt
+        elif kind == 3 and interfaces:  # Simple Packet Block: always the first interface
+            n += 1
+            orig = struct.unpack(end + "I", body[:4])[0]
+            yield n, interfaces[0], body[4 : 4 + orig]
+        pos += length
+
+
 def packets(data):
     magic = data[:4]
-    if magic == b"\xd4\xc3\xb2\xa1":
+    if magic == b"\x0a\x0d\x0d\x0a":
+        yield from pcapng_packets(data)
+        return
+    # microsecond (a1b2c3d4) and nanosecond (a1b23c4d) time stamps, either byte order; only the packet headers are read
+    if magic in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1"):
         end = "<"
-    elif magic == b"\xa1\xb2\xc3\xd4":
+    elif magic in (b"\xa1\xb2\xc3\xd4", b"\xa1\xb2\x3c\x4d"):
         end = ">"
     else:
-        sys.exit("not a classic pcap file (pcapng is not supported: save as pcap)")
+        sys.exit("not a pcap or pcapng file")
+    if len(data) < 24:
+        sys.exit("the file is shorter than a pcap header")
     linktype = struct.unpack(end + "I", data[20:24])[0]
     pos, n = 24, 0
     while pos + 16 <= len(data):
-        _, _, incl, _ = struct.unpack(end + "IIII", data[pos : pos + 16])
+        _, _, incl, orig = struct.unpack(end + "IIII", data[pos : pos + 16])
         n += 1
-        yield n, linktype, data[pos + 16 : pos + 16 + incl]
+        pkt = data[pos + 16 : pos + 16 + incl]
+        if len(pkt) < incl:
+            print(f"# frame {n}: the file ends inside this packet", file=sys.stderr)
+        elif incl < orig:
+            print(f"# frame {n}: captured {incl} of {orig} octets (snap length): the PFCP message may be cut", file=sys.stderr)
+        yield n, linktype, pkt
         pos += 16 + incl
 
 
 def udp_payload(linktype, pkt, frame):
     """(source address, payload) of a UDP datagram on port 8805, else None."""
     ethertype = None
-    if linktype == 1:  # Ethernet
+    if linktype == 1:  # Ethernet, with any 802.1Q / 802.1ad tags in front of the type
         ethertype, pkt = pkt[12:14], pkt[14:]
+        while ethertype in (b"\x81\x00", b"\x88\xa8", b"\x91\x00"):
+            ethertype, pkt = pkt[2:4], pkt[4:]
     elif linktype == 113:  # Linux cooked v1
         ethertype, pkt = pkt[14:16], pkt[16:]
     elif linktype == 276:  # Linux cooked v2
@@ -92,12 +136,16 @@ def main(argv):
             replace.append((old.encode("ascii"), new.encode("ascii"), old))
         else:
             files.append(a)
-    if len(files) != 1 or interface not in ("Sxa", "Sxb", "Sxc", "N4", "N4mb"):
+    if len(files) != 1 or interface not in ("Sxa", "Sxb", "Sxc", "N4", "N4mb", "SxaSxb"):
         sys.exit(__doc__)
     data = open(files[0], "rb").read()
     found = []
     for frame, linktype, pkt in packets(data):
-        parsed = udp_payload(linktype, pkt, frame)
+        try:
+            parsed = udp_payload(linktype, pkt, frame)
+        except (struct.error, IndexError):
+            print(f"# frame {frame}: too short to be an IP/UDP packet, skipped", file=sys.stderr)
+            continue
         if parsed is not None:
             found.append((frame, *parsed))
     if not found:
