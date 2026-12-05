@@ -6,8 +6,9 @@
 //! timers are run. `3`: answer the oldest open request with Cause 1. `4`: ask for an association with peer A. `5`: an Association Update
 //! towards A (flags and a graceful release period from the next two octets). `6`: release the association with A. `7`: `set_load`.
 //! `8`: `set_overload`. `9`: `clear_overload`. `10`: one or three session requests to A (SEID, priority and class from the next
-//! octets; three are sent together, which bundles them if both sides agreed). `11`: a Node Report to A. The first two octets of
-//! the input choose the role (bit 0 of the first) and the reference point, and the first octet also switches on small limits on associations and cached responses (see the code); after every step the limits hold.
+//! octets; three are sent together, which bundles them if both sides agreed). `11`: a Node Report to A. `12`: a Session Set
+//! Deletion Request to A. `13`: PFD provisioning (an empty list) towards A. `14`: time jumps ahead by 10 years. The first two octets of
+//! the input choose the role (bit 0 of the first) and the reference point, and the first octet also switches on small limits on associations and cached responses (see the code); the high bits of the second octet set T1 and the heartbeat interval to zero (the node raises them) and N1 to its maximum; after every step the limits hold.
 #![no_main]
 
 use std::net::{IpAddr, SocketAddr};
@@ -57,6 +58,16 @@ fuzz_target!(|data: &[u8]| {
     if data[0] & 16 != 0 {
         cfg.max_cached_responses = usize::from(data[0] >> 5 & 7);
     }
+    // degenerate timers: the node must cope (T1 and the heartbeat interval are raised to 1 ms)
+    if data[1] & 0x10 != 0 {
+        cfg.t1 = Duration::ZERO;
+    }
+    if data[1] & 0x20 != 0 {
+        cfg.heartbeat.interval = Duration::ZERO;
+    }
+    if data[1] & 0x40 != 0 {
+        cfg.n1 = u32::MAX;
+    }
     let mut node = Node::new(cfg);
     let mut now = Instant::now();
     let mut open: Vec<RequestId> = Vec::new();
@@ -87,7 +98,7 @@ fuzz_target!(|data: &[u8]| {
 
     while let Some((&op, rest)) = script.split_first() {
         script = rest;
-        match op % 12 {
+        match op % 15 {
             op @ (0 | 1) => {
                 if script.len() < 2 {
                     break;
@@ -176,6 +187,22 @@ fuzz_target!(|data: &[u8]| {
                 } else {
                     let _ = node.send_session_request(now, peer(2).ip(), make(0));
                 }
+            }
+            12 => {
+                let csid = onwai_pfcp::msg::ie::FqCsid::Set(onwai_pfcp::msg::ie::CsidSet {
+                    node: onwai_pfcp::msg::ie::CsidNodeAddress::Ipv4([10, 0, 0, 1].into()),
+                    csids: vec![1, 2],
+                    node_type: onwai_pfcp::msg::ie::CsidNodeType::PGW_C_SMF,
+                });
+                let _ = node.delete_session_set(now, peer(2).ip(), vec![csid]);
+            }
+            13 => {
+                let _ = node.provision_pfds(now, peer(2).ip(), Vec::new());
+            }
+            14 => {
+                now += Duration::from_secs(315_360_000);
+                node.handle_timeout(now);
+                let _ = node.poll_timeout();
             }
             _ => {
                 let report = NodeReportRequest::new(

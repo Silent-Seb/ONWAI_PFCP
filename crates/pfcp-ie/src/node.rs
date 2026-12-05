@@ -203,12 +203,11 @@ impl Ie for FqCsid {
 
     fn encode_value(&self, w: &mut Writer) -> Result<(), IeError> {
         let FqCsid::Set(s) = self else { return Ok(()) };
-        let (kind, n) = match s.node {
-            CsidNodeAddress::Ipv4(_) => (0u8, 4),
-            CsidNodeAddress::Ipv6(_) => (1, 16),
-            CsidNodeAddress::MccMncNode(_) => (2, 4),
+        let kind: u8 = match s.node {
+            CsidNodeAddress::Ipv4(_) => 0,
+            CsidNodeAddress::Ipv6(_) => 1,
+            CsidNodeAddress::MccMncNode(_) => 2,
         };
-        let _ = n;
         w.put_u8(kind << 4 | s.csids.len() as u8);
         match s.node {
             CsidNodeAddress::Ipv4(a) => w.put_bytes(&a.octets()),
