@@ -360,15 +360,31 @@ pub fn config(
     cfg
 }
 
+/// The socket address in an argument (or the default), or a usage message and exit: `--help` exits 0, anything that is not an address 2.
+fn address_arg(arg: Option<String>, default: &str, usage: &str) -> SocketAddr {
+    let text = arg.unwrap_or_else(|| default.to_string());
+    if text == "--help" || text == "-h" {
+        println!("{usage}");
+        std::process::exit(0);
+    }
+    text.parse()
+        .unwrap_or_else(|_| usage_error(&format!("{text:?} is not a socket address"), usage))
+}
+
+fn usage_error(what: &str, usage: &str) -> ! {
+    eprintln!("{what}\n{usage}");
+    std::process::exit(2);
+}
+
 /// `main` of a UP function simulator: `[bind address] [CP function port]`; runs until killed.
 pub async fn up_main(interface: Interface, default_bind: &str) {
     let mut args = std::env::args().skip(1);
-    let bind: SocketAddr = args
-        .next()
-        .unwrap_or_else(|| default_bind.to_string())
-        .parse()
-        .expect("bind address, e.g. 127.0.0.2:8805");
-    let cp_port: u16 = args.next().map_or(8805, |p| p.parse().expect("port"));
+    let usage = "usage: [bind address, e.g. 127.0.0.2:8805] [CP function port]";
+    let bind = address_arg(args.next(), default_bind, usage);
+    let cp_port: u16 = args.next().map_or(8805, |p| {
+        p.parse()
+            .unwrap_or_else(|_| usage_error("not a port", usage))
+    });
     let cfg = config(onwai_pfcp::Role::UserPlane, interface, bind, cp_port);
     let ep = Endpoint::bind(bind, cfg).await.expect("bind");
     println!("UP function on {} ({interface:?})", ep.local_addr());
@@ -382,16 +398,10 @@ pub async fn cp_main(
     default_bind: &str,
 ) -> std::process::ExitCode {
     let mut args = std::env::args().skip(1);
-    let up: SocketAddr = args
-        .next()
-        .unwrap_or_else(|| default_up.to_string())
-        .parse()
-        .expect("UP function address, e.g. 127.0.0.2:8805");
-    let bind: SocketAddr = args
-        .next()
-        .unwrap_or_else(|| default_bind.to_string())
-        .parse()
-        .expect("bind address, e.g. 127.0.0.1:8805");
+    let usage =
+        "usage: [UP function address, e.g. 127.0.0.2:8805] [bind address, e.g. 127.0.0.1:8805]";
+    let up = address_arg(args.next(), default_up, usage);
+    let bind = address_arg(args.next(), default_bind, usage);
     let cfg = config(onwai_pfcp::Role::ControlPlane, interface, bind, 8805);
     let mut ep = Endpoint::bind(bind, cfg).await.expect("bind");
     println!(
