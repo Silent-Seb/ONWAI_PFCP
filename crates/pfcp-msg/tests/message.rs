@@ -285,6 +285,13 @@ fn unknown_and_repeated_ies_are_kept_and_reported() {
     };
     assert_eq!(req.recovery_time_stamp.0, NtpTimestamp(1));
     assert_eq!(d.findings[0].kind, FindingKind::Repeated);
+    // a malformed repetition of a mandatory IE is ignored like any other repetition (clause 7.6.10): the first one is good
+    buf = hex("20 01 00 13 00 00 01 00  00 60 00 04 00 00 00 01  00 60 00 03 00 00 02");
+    let d = delivered(only(receive(&buf, Interface::N4)));
+    let Body::HeartbeatRequest(req) = &d.message.body else {
+        panic!()
+    };
+    assert_eq!(req.recovery_time_stamp.0, NtpTimestamp(1));
 }
 
 #[test]
