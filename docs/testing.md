@@ -100,7 +100,8 @@ suite builds its traffic with scapy), so every oracle above is a *library* oracl
 has its ports when only the MAC flag is set), which the specification leaves ambiguous and only a real implementation settles. To add one:
 
 ```text
-python3 -I tools/extract_pcap_pfcp.py in.pcap --interface N4        # pcap or pcapng, VLAN tags are followed \
+# pcap or pcapng; VLAN tags are followed
+python3 -I tools/extract_pcap_pfcp.py in.pcap --interface N4 \
     --replace 203.0.113.7=192.0.2.1 --replace-text internetx=internet > crates/pfcp-msg/tests/captures/NAME.txt
 cargo test -p pfcp-msg --test captures                    # decodes, loses nothing
 cargo run -p pfcp-msg --example decode_capture -- crates/pfcp-msg/tests/captures/NAME.txt
