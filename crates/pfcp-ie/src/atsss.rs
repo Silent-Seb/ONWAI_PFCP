@@ -129,6 +129,12 @@ bitmap_ie! {
 bitmap_ie! {
     /// Steering Mode Indicator (clause 8.2.197).
     SteeringModeIndicator, type 289, "Steering Mode Indicator", min 1;
+    @check |s| {
+        if s.contains(SteeringModeIndicator::ALBI) && s.contains(SteeringModeIndicator::UEAI) {
+            return Err(IeError::invalid("Steering Mode Indicator", "ALBI and UEAI shall not both be set"));
+        }
+        Ok(())
+    }
     /// Bit 1, Autonomous Load Balancing Indicator: autonomous load balancing is allowed.
     ALBI = (5, 1);
     /// Bit 2, UE Assistance Indicator: UE-assisted operation is allowed.

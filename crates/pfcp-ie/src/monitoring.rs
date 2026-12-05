@@ -52,6 +52,12 @@ bitmap_ie! {
 bitmap_ie! {
     /// Requested QoS Monitoring (clause 8.2.167): which QoS measurements the UPF is requested to perform.
     RequestedQosMonitoring, type 243, "Requested QoS Monitoring", min 1;
+    @check |s| {
+        if s.is_empty() {
+            return Err(IeError::invalid("Requested QoS Monitoring", "at least one bit shall be set"));
+        }
+        Ok(())
+    }
     /// 5/1 Downlink Packet Delay.
     DLPD = (5, 1);
     /// 5/2 Uplink Packet Delay.
@@ -77,6 +83,12 @@ bitmap_ie! {
 bitmap_ie! {
     /// Reporting Frequency (clause 8.2.168): how QoS monitoring reports are sent.
     ReportingFrequency, type 244, "Reporting Frequency", min 1;
+    @check |s| {
+        if s.is_empty() {
+            return Err(IeError::invalid("Reporting Frequency", "at least one bit shall be set"));
+        }
+        Ok(())
+    }
     /// Bit 1, Event Triggered QoS monitoring reporting.
     EVETT = (5, 1);
     /// Bit 2, Periodic QoS monitoring reporting.
@@ -120,6 +132,16 @@ impl Ie for PacketDelayThresholds {
             .flatten()
         {
             w.put_u32(v);
+        }
+        Ok(())
+    }
+
+    fn validate(&self) -> Result<(), IeError> {
+        if self.downlink_ms.is_none() && self.uplink_ms.is_none() && self.round_trip_ms.is_none() {
+            return Err(IeError::invalid(
+                "Packet Delay Thresholds",
+                "at least one bit shall be set",
+            ));
         }
         Ok(())
     }
@@ -224,6 +246,20 @@ impl Ie for QosMonitoringMeasurement {
     }
 
     fn validate(&self) -> Result<(), IeError> {
+        if !self.packet_delay_measurement_failure
+            && self.downlink_delay_ms.is_none()
+            && self.uplink_delay_ms.is_none()
+            && self.round_trip_delay_ms.is_none()
+            && self.downlink_congestion.is_none()
+            && self.uplink_congestion.is_none()
+            && self.average_downlink_rate_kbps.is_none()
+            && self.average_uplink_rate_kbps.is_none()
+        {
+            return Err(IeError::invalid(
+                "QoS Monitoring Measurement",
+                "at least one bit shall be set",
+            ));
+        }
         if self.packet_delay_measurement_failure
             && (self.downlink_delay_ms.is_some()
                 || self.uplink_delay_ms.is_some()
@@ -308,6 +344,16 @@ impl Ie for ReportingThresholds {
     }
 
     fn validate(&self) -> Result<(), IeError> {
+        if self.dl_congestion.is_none()
+            && self.ul_congestion.is_none()
+            && self.dl_rate_kbps.is_none()
+            && self.ul_rate_kbps.is_none()
+        {
+            return Err(IeError::invalid(
+                "Reporting Thresholds",
+                "at least one bit shall be set",
+            ));
+        }
         if [self.dl_rate_kbps, self.ul_rate_kbps]
             .into_iter()
             .flatten()
@@ -390,6 +436,12 @@ bitmap_ie! {
 bitmap_ie! {
     /// Measurement Reporting Type (clause 8.2.262).
     MeasurementReportingType, type 375, "Measurement Reporting Type", min 1;
+    @check |s| {
+        if s.is_empty() {
+            return Err(IeError::invalid("Measurement Reporting Type", "at least one bit shall be set"));
+        }
+        Ok(())
+    }
     /// Bit 1, Periodic Reporting.
     PER = (5, 1);
     /// Bit 2, Event Triggered Reporting.

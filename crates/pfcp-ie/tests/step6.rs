@@ -695,3 +695,26 @@ fn documented_value_ranges_are_enforced_on_encode() {
     assert!(encode(&PduSetImportanceN6Unmarked(15)).is_ok());
     assert!(encode(&PduSetImportanceN6Unmarked(16)).is_err());
 }
+
+#[test]
+fn flag_ies_that_need_a_bit_set_refuse_an_empty_value_on_encode() {
+    // "At least one bit shall be set to 1" (clauses 8.2.68, 8.2.167, 8.2.168, 8.2.169, 8.2.171, 8.2.240, 8.2.262).
+    for (t, name) in [
+        (100, "Measurement Information"),
+        (243, "Requested QoS Monitoring"),
+        (244, "Reporting Frequency"),
+        (245, "Packet Delay Thresholds"),
+        (248, "QoS Monitoring Measurement"),
+        (348, "Reporting Thresholds"),
+        (375, "Measurement Reporting Type"),
+    ] {
+        assert_eq!(pfcp_ie::strict_value(t, &[0]), None, "{name}: no flag set");
+    }
+    // one bit is enough: Reporting Frequency with PERIO, Packet Delay Thresholds with a downlink value
+    assert!(pfcp_ie::strict_value(244, &[2]).is_some());
+    assert!(pfcp_ie::strict_value(245, &[1, 0, 0, 0, 5]).is_some());
+    // clause 8.2.197: ALBI and UEAI are not set at the same time
+    assert!(pfcp_ie::strict_value(289, &[1]).is_some());
+    assert!(pfcp_ie::strict_value(289, &[2]).is_some());
+    assert_eq!(pfcp_ie::strict_value(289, &[3]), None);
+}

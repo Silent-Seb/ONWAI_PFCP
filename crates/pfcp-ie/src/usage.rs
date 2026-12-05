@@ -374,6 +374,12 @@ bitmap_ie! {
 bitmap_ie! {
     /// Measurement Information (clause 8.2.68): how a URR measures.
     MeasurementInformation, type 100, "Measurement Information", min 1;
+    @check |s| {
+        if s.is_empty() {
+            return Err(IeError::invalid("Measurement Information", "at least one bit shall be set"));
+        }
+        Ok(())
+    }
     /// Bit 1, Measurement Before QoS Enforcement.
     MBQE = (5, 1);
     /// Bit 2, Inactive Measurement: the measurement is paused.
