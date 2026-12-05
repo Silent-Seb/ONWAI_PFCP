@@ -772,3 +772,25 @@ fn ie_to_raw_and_back() {
     assert_eq!((raw.ie_type, raw.data.as_slice()), (19, &[1u8][..]));
     assert_eq!(Cause::from_raw(&raw).unwrap(), Cause::REQUEST_ACCEPTED);
 }
+
+/// Metric, Weight and the Thresholds loss rate are percentages, 0 to 100; the receiver reads anything above as 0, so the sender
+/// is not allowed to send it (clauses 8.2.34, 8.2.126, 8.2.196). Decoding keeps what was received.
+#[test]
+fn percentages_above_100_are_not_sent() {
+    for (ty, ok, bad) in [
+        (53u16, &[100u8][..], &[101u8][..]),
+        (173, &[100], &[101]),
+        (288, &[2, 100], &[2, 101]),
+        (288, &[3, 0, 5, 0], &[3, 0, 5, 255]),
+    ] {
+        assert!(
+            pfcp_ie::strict_value(ty, ok).is_some(),
+            "type {ty} {ok:02x?}"
+        );
+        assert!(
+            pfcp_ie::strict_value(ty, bad).is_none(),
+            "type {ty} {bad:02x?}"
+        );
+    }
+    assert_eq!(Metric::decode_value(&[200]).unwrap(), Metric(200));
+}

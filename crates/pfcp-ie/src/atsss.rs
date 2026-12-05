@@ -72,6 +72,16 @@ impl Ie for Weight {
         w.put_u8(self.0);
         Ok(())
     }
+
+    fn validate(&self) -> Result<(), IeError> {
+        if self.0 > 100 {
+            return Err(IeError::invalid(
+                "Weight",
+                "a percentage: 0 to 100 (other values are read as 0, so none is sent)",
+            ));
+        }
+        Ok(())
+    }
 }
 
 bits_ie! {
@@ -481,6 +491,12 @@ impl Ie for Thresholds {
             return Err(IeError::invalid(
                 "Thresholds",
                 "at least one of RTT and PLR shall be set",
+            ));
+        }
+        if self.packet_loss_rate.is_some_and(|p| p > 100) {
+            return Err(IeError::invalid(
+                "Thresholds",
+                "the Packet Loss Rate is a percentage: 0 to 100 (other values are read as 0, so none is sent)",
             ));
         }
         Ok(())

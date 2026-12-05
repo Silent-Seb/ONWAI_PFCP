@@ -37,6 +37,16 @@ impl Ie for Metric {
         w.put_u8(self.0);
         Ok(())
     }
+
+    fn validate(&self) -> Result<(), IeError> {
+        if self.0 > 100 {
+            return Err(IeError::invalid(
+                "Metric",
+                "a percentage: 0 to 100 (other values are read as 0, so none is sent)",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// What a [`TimerValue`] means.
