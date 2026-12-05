@@ -679,3 +679,59 @@ fn tsc_tsn_ies() {
             .is_length_error()
     );
 }
+
+#[test]
+fn rtp_multiplexed_media_instances_have_one_of_the_three_forms_of_clause_8_2_5() {
+    let with = |m: RtpMediaIdentification| SdfFilter {
+        rtp_media: vec![m],
+        ..SdfFilter::default()
+    };
+    let ok = |m: RtpMediaIdentification| encode(&with(m)).is_ok();
+    // for both (S)RTP and (S)RTCP: the SSRC and/or the Media Identification Tag with its RTP SDES Header Extension ID for MID
+    assert!(ok(RtpMediaIdentification {
+        ssrc: Some(1),
+        ..Default::default()
+    }));
+    assert!(ok(RtpMediaIdentification {
+        media_identification_tag: Some(b"m1".to_vec()),
+        rtp_sdes_header_extension_id_for_mid: Some(3),
+        ..Default::default()
+    }));
+    assert!(!ok(RtpMediaIdentification::default()));
+    assert!(!ok(RtpMediaIdentification {
+        rtp_sdes_header_extension_id_for_mid: Some(3),
+        ..Default::default()
+    }));
+    // for (S)RTCP only: the RTCP Packet Type and at least one of the SSRC and the Media Identification Tag
+    assert!(ok(RtpMediaIdentification {
+        ssrc: Some(1),
+        rtcp_packet_type: Some(200),
+        ..Default::default()
+    }));
+    assert!(ok(RtpMediaIdentification {
+        media_identification_tag: Some(b"m1".to_vec()),
+        rtcp_packet_type: Some(200),
+        ..Default::default()
+    }));
+    assert!(!ok(RtpMediaIdentification {
+        rtcp_packet_type: Some(200),
+        ..Default::default()
+    }));
+    // for (S)RTP only: the Payload Type, the rest optional
+    assert!(ok(RtpMediaIdentification {
+        payload_type: Some(96),
+        ..Default::default()
+    }));
+    assert!(ok(RtpMediaIdentification {
+        payload_type: Some(96),
+        ssrc: Some(1),
+        ..Default::default()
+    }));
+    // a Payload Type next to an RTCP Packet Type is none of the forms
+    assert!(!ok(RtpMediaIdentification {
+        payload_type: Some(96),
+        rtcp_packet_type: Some(200),
+        ssrc: Some(1),
+        ..Default::default()
+    }));
+}

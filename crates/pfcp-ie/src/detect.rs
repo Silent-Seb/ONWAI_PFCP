@@ -512,6 +512,27 @@ impl RtpMediaIdentification {
                 "RTP payload type is 0 to 127",
             ));
         }
+        // the three forms of clause 8.2.5: for (S)RTCP traffic only (the RTCP Packet Type and at least one of the SSRC and the Media
+        // Identification Tag), for (S)RTP traffic only (the Payload Type, and optionally the rest), for both (the SSRC and/or the
+        // Media Identification Tag with its header extension ID); an instance with both a Payload Type and an RTCP Packet Type is
+        // none of them
+        let identifies_media = self.ssrc.is_some() || self.media_identification_tag.is_some();
+        let ok = match (self.payload_type.is_some(), self.rtcp_packet_type.is_some()) {
+            (true, true) => {
+                return Err(IeError::invalid(
+                    "SDF Filter",
+                    "an (S)RTP multiplexed media instance has a Payload Type (RTP) or an RTCP Packet Type (RTCP), not both",
+                ));
+            }
+            (true, false) => true,
+            (false, _) => identifies_media,
+        };
+        if !ok {
+            return Err(IeError::invalid(
+                "SDF Filter",
+                "an (S)RTP multiplexed media instance has the SSRC and/or the Media Identification Tag (and the RTCP Packet Type for RTCP only)",
+            ));
+        }
         Ok(())
     }
 }
