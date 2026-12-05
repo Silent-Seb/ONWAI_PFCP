@@ -1383,6 +1383,25 @@ impl Node {
     }
 
     fn on_bad_request(&mut self, from: SocketAddr, b: BadRequest) {
+        // a Heartbeat Request is exempt from the error responses of clause 7.6 (a Heartbeat Response has no Cause), but "it shall reply
+        // with a Heartbeat Response" to any Heartbeat Request (clause 6.2.2.2): one whose Recovery Time Stamp is missing or malformed
+        // still tells that the peer is alive and is answered; it cannot take part in the restart detection
+        if b.header.message_type == pfcp_msg::MessageType::HEARTBEAT_REQUEST.0
+            && b.header.seid.is_none()
+        {
+            if self.duplicate(from, &b.header, None) {
+                return;
+            }
+            if let Some(i) = self.assoc_idx(from.ip()) {
+                self.assocs[i].missed = 0;
+            }
+            let m = Message::node(
+                b.header.seq,
+                Body::HeartbeatResponse(HeartbeatResponse::new(self.rts())),
+            );
+            self.send(from, &m);
+            return;
+        }
         if !b.respond {
             self.event(Event::Discarded {
                 from,

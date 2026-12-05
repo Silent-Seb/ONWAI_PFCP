@@ -388,6 +388,41 @@ fn a_heartbeat_is_answered_even_from_an_unknown_peer() {
     assert_eq!(&data[..8], &[0x20, 0x02, 0, 0x0c, 0, 0, 5, 0]);
 }
 
+#[test]
+fn a_heartbeat_request_without_a_usable_recovery_time_stamp_is_still_answered() {
+    // clause 6.2.2.2: a Heartbeat Request is replied to with a Heartbeat Response; clause 7.6 only exempts it from the error responses
+    let now = Instant::now();
+    let (mut cp, mut up) = pair(now);
+    cp.take();
+    up.take();
+    for (seq, bytes) in [
+        // no IE at all, and a Recovery Time Stamp of 2 octets
+        (3u8, vec![0x20, 0x01, 0, 0x04, 0, 0, 3, 0]),
+        (
+            4,
+            vec![0x20, 0x01, 0, 0x0a, 0, 0, 4, 0, 0, 0x60, 0, 0x02, 0, 0],
+        ),
+    ] {
+        let mut bytes = bytes;
+        let len = u16::try_from(bytes.len() - 4).unwrap();
+        bytes[2..4].copy_from_slice(&len.to_be_bytes());
+        up.node.handle_datagram(now, cp.addr, &bytes);
+        let Some(Output::Send { to, data }) = up
+            .node
+            .drain_output()
+            .into_iter()
+            .find(|o| matches!(o, Output::Send { .. }))
+        else {
+            panic!("no answer to the heartbeat with sequence number {seq}")
+        };
+        assert_eq!(to, cp.addr);
+        assert_eq!(&data[..2], &[0x20, 0x02], "a Heartbeat Response");
+        assert_eq!(data[6], seq, "with the sequence number of the request");
+    }
+    // the association and its stored stamp are not touched
+    assert_eq!(up.node.associations().count(), 1);
+}
+
 fn heartbeat_from(seq: u32, rts: u32) -> Vec<u8> {
     Message::node(
         SeqNo::new(seq).unwrap(),
