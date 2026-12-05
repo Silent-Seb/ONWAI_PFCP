@@ -275,6 +275,12 @@ bitmap_ie! {
 bitmap_ie! {
     /// Ethernet PDU Session Information (clause 8.2.102).
     EthernetPduSessionInformation, type 142, "Ethernet PDU Session Information", min 1;
+    @check |s| {
+        if !s.contains(EthernetPduSessionInformation::ETHI) {
+            return Err(IeError::invalid("Ethernet PDU Session Information", "the ETHI bit shall be set to 1"));
+        }
+        Ok(())
+    }
     /// Bit 1, Ethernet Indication: refers to all the DL traffic matching the Ethernet PDU session. Shall be set to 1.
     ETHI = (5, 1);
 }

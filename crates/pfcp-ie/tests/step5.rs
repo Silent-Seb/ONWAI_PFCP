@@ -975,3 +975,13 @@ fn apply_action_companion_flags() {
         assert_eq!(pfcp_ie::strict_value(44, &v).is_some(), ok, "{v:02x?}");
     }
 }
+
+/// Clause 8.2.12: the Transport Level Marking mask "shall be set to 0xFC"; clause 8.2.102: ETHI "shall be set to 1".
+#[test]
+fn transport_level_marking_mask_and_ethi() {
+    assert!(pfcp_ie::strict_value(30, &[0x28, 0xfc]).is_some());
+    assert!(pfcp_ie::strict_value(30, &[0x28, 0xff]).is_none());
+    assert!(pfcp_ie::strict_value(30, &[0x28, 0x00]).is_none());
+    assert!(pfcp_ie::strict_value(142, &[1]).is_some());
+    assert!(pfcp_ie::strict_value(142, &[0]).is_none());
+}

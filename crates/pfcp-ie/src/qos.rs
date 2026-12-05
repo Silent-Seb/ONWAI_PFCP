@@ -139,6 +139,17 @@ impl Ie for TransportLevelMarking {
         w.put_u8(self.0.mask);
         Ok(())
     }
+
+    fn validate(&self) -> Result<(), IeError> {
+        // "the second octet shall contain the ToS/Traffic Class mask field, which shall be set to 0xFC"
+        if self.0.mask != 0xfc {
+            return Err(IeError::invalid(
+                "Transport Level Marking",
+                "the ToS/Traffic Class mask shall be 0xFC",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// A packet limit and the time unit it applies to, in [`PacketRate`].
