@@ -56,6 +56,27 @@ const EXCLUSIONS: [(&str, u16, u16); 1] = [(
     <pfcp_ie::TransportLevelMarking as pfcp_ie::Ie>::TYPE,
 )];
 
+/// Groups of which at least one of the listed IEs shall be present, though each of them is conditional: "NOTE: Either the N6 Delay
+/// Measurement Information IE or the N6 Delay Measurement Failure Information IE shall be present" (Table 7.4.5.1.8-1) and "NOTE: Either a
+/// Measurement Period or a Traffic Parameter Threshold shall be present" (Table 7.5.2.9-5). Absent all of them, the first is reported as
+/// a conditional IE that is missing.
+const AT_LEAST_ONE_OF: [(&str, [u16; 2]); 2] = [
+    (
+        "N6 Delay Measurement Report (PFCP Node Report Request)",
+        [
+            <pfcp_ie::N6DelayMeasurementInformation as pfcp_ie::Ie>::TYPE,
+            <pfcp_ie::N6DelayMeasurementFailureInformation as pfcp_ie::Ie>::TYPE,
+        ],
+    ),
+    (
+        "Traffic Parameter Measurement Control Information",
+        [
+            <pfcp_ie::MeasurementPeriod as pfcp_ie::Ie>::TYPE,
+            <pfcp_ie::TrafficParameterThreshold as pfcp_ie::Ie>::TYPE,
+        ],
+    ),
+];
+
 /// Does the content of a grouped IE hold nothing but the IE of type `id`?
 fn is_only(data: &[u8], id: u16) -> bool {
     parse_ies(data).is_ok_and(|inner| inner.len() == 1 && inner[0].ie_type == id)
@@ -102,6 +123,14 @@ fn check_fields(
                 parent,
                 ie_type: excluded,
                 kind: FindingKind::ExcludedBy(excluding),
+            });
+        }
+    }
+    for &(group, any_of) in &AT_LEAST_ONE_OF {
+        if parent == group && !ies.iter().any(|ie| any_of.contains(&ie.ie_type)) {
+            c.missing.push(Missing {
+                ie_type: any_of[0],
+                cause: Cause::CONDITIONAL_IE_MISSING,
             });
         }
     }

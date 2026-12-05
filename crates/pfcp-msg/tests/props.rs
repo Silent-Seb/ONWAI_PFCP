@@ -43,11 +43,20 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
         } else {
             None
         };
+    // Tables 7.4.5.1.8-1 and 7.5.2.9-5: one of two conditional IEs shall be present, so the first of each pair always is
+    // (357 or 376, 64 or 325)
+    let needed = [(357u16, 376u16), (64, 325)]
+        .into_iter()
+        .find(|&(a, b)| {
+            fields.iter().any(|f| f.ie_type == a) && fields.iter().any(|f| f.ie_type == b)
+        })
+        .map(|(a, _)| a);
     for f in fields
         .iter()
         .filter(|f| f.applies(i) && Some(f.ie_type) != left_out)
     {
         let times = match (f.presence, dice.next() % 4) {
+            _ if Some(f.ie_type) == needed => 1,
             (Presence::Mandatory, 0) if f.multi => 2,
             (Presence::Mandatory, _) => 1,
             (_, 0) => 0,

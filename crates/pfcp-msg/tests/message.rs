@@ -884,3 +884,88 @@ fn an_extended_transport_level_marking_excludes_the_transport_level_marking() {
         d.findings
     );
 }
+
+fn raw(ie_type: u16, data: Vec<u8>) -> RawIe {
+    RawIe {
+        ie_type,
+        enterprise_id: None,
+        data,
+    }
+}
+
+fn tlv_of(ies: &[RawIe]) -> Vec<u8> {
+    let mut w = pfcp_wire::Writer::new();
+    for ie in ies {
+        ie.encode(&mut w).unwrap();
+    }
+    w.into_vec()
+}
+
+#[test]
+fn a_group_that_needs_one_of_two_conditional_ies_reports_neither_as_missing() {
+    // Node Report Request (12) with an N6 Delay Measurement Report (356): Measurement EndPoint Address (355+), Network Instance (22),
+    // Measurement Reporting Type, Time Stamp are the mandatory members; "Either the N6 Delay Measurement Information IE or the N6
+    // Delay Measurement Failure Information IE shall be present" (Table 7.4.5.1.8-1)
+    let report = |extra: Vec<RawIe>| {
+        let mut inner = vec![
+            raw(MeasurementEndpointAddress::TYPE, vec![0x02, 192, 0, 2, 1]),
+            raw(NetworkInstance::TYPE, vec![1, b'a']),
+            raw(MeasurementReportingType::TYPE, vec![1]),
+            raw(TimeStamp::TYPE, vec![0xe8, 0x89, 0x7c, 0x30]),
+        ];
+        inner.extend(extra);
+        let ies = [
+            raw(NodeId::TYPE, hex("00 c0 00 02 01")),
+            raw(NodeReportType::TYPE, vec![0x01]),
+            raw(356, tlv_of(&inner)),
+        ];
+        pfcp_msg::check_message_ies(12, &ies, Interface::N4)
+    };
+    let neither = report(vec![]);
+    assert_eq!(
+        neither.missing,
+        vec![Missing {
+            ie_type: N6DelayMeasurementInformation::TYPE,
+            cause: Cause::CONDITIONAL_IE_MISSING,
+        }]
+    );
+    for present in [
+        N6DelayMeasurementInformation::TYPE,
+        N6DelayMeasurementFailureInformation::TYPE,
+    ] {
+        let c = report(vec![raw(present, vec![0])]);
+        assert!(c.missing.is_empty(), "{present}: {:?}", c.missing);
+    }
+
+    // Traffic Parameter Measurement Control Information (323) in a Create SRR (212) of a Session Establishment Request (50): "either a
+    // Measurement Period for periodic reporting or a Traffic Parameter Threshold" (Table 7.5.2.9-5)
+    let control = |extra: Vec<RawIe>| {
+        let mut inner = vec![
+            raw(Qfi::TYPE, vec![9]),
+            raw(TrafficParameterMeasurementIndication::TYPE, vec![0x01]),
+        ];
+        inner.extend(extra);
+        let srr = [raw(SrrId::TYPE, vec![1]), raw(323, tlv_of(&inner))];
+        let ies = [raw(212, tlv_of(&srr))];
+        pfcp_msg::check_message_ies(50, &ies, Interface::N4)
+            .missing
+            .into_iter()
+            .filter(|m| m.ie_type == MeasurementPeriod::TYPE)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        control(vec![]),
+        vec![Missing {
+            ie_type: MeasurementPeriod::TYPE,
+            cause: Cause::CONDITIONAL_IE_MISSING,
+        }]
+    );
+    assert!(control(vec![raw(MeasurementPeriod::TYPE, vec![0, 0, 0, 5])]).is_empty());
+    assert!(
+        control(vec![raw(
+            TrafficParameterThreshold::TYPE,
+            vec![1, 0, 0, 0, 5]
+        )])
+        .is_empty()
+    );
+}
