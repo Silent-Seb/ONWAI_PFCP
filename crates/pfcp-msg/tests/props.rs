@@ -32,7 +32,21 @@ fn tlv(ie_type: u16, value: &[u8], out: &mut Vec<u8>) {
 
 /// The IEs of a table in table order: mandatory ones always, the others if the dice say so; a multiple IE twice sometimes.
 fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out: &mut Vec<u8>) {
-    for f in fields.iter().filter(|f| f.applies(i)) {
+    // Table 7.5.2.3-2: the Extended Transport Level Marking (383) excludes the Transport Level Marking (30): one of the two
+    let left_out =
+        if fields.iter().any(|f| f.ie_type == 383) && fields.iter().any(|f| f.ie_type == 30) {
+            Some(if dice.next().is_multiple_of(2) {
+                30
+            } else {
+                383
+            })
+        } else {
+            None
+        };
+    for f in fields
+        .iter()
+        .filter(|f| f.applies(i) && Some(f.ie_type) != left_out)
+    {
         let times = match (f.presence, dice.next() % 4) {
             (Presence::Mandatory, 0) if f.multi => 2,
             (Presence::Mandatory, _) => 1,

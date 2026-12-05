@@ -46,6 +46,16 @@ const ID_ONLY_REMOVES: [(u16, u16); 2] = [
     ),
 ];
 
+/// Pairs of IEs of one grouped IE of which the specification forbids the second when the first is there: (the group, the IE that
+/// excludes, the IE that is excluded). "When this IE [Extended Transport Level Marking] is present, the Transport Level Marking IE
+/// shall not be present" (Table 7.5.2.3-2 of the Forwarding Parameters). Conditions that need other state (such as the steering mode)
+/// are not here.
+const EXCLUSIONS: [(&str, u16, u16); 1] = [(
+    "Forwarding Parameters",
+    <crate::ExtendedTransportLevelMarking as crate::Member>::IE_TYPE,
+    <pfcp_ie::TransportLevelMarking as pfcp_ie::Ie>::TYPE,
+)];
+
 /// Does the content of a grouped IE hold nothing but the IE of type `id`?
 fn is_only(data: &[u8], id: u16) -> bool {
     parse_ies(data).is_ok_and(|inner| inner.len() == 1 && inner[0].ie_type == id)
@@ -83,6 +93,18 @@ fn check_fields(
     chain_mandatory: bool,
     c: &mut Check,
 ) {
+    for &(group, excluding, excluded) in &EXCLUSIONS {
+        if parent == group
+            && ies.iter().any(|ie| ie.ie_type == excluding)
+            && ies.iter().any(|ie| ie.ie_type == excluded)
+        {
+            c.findings.push(Finding {
+                parent,
+                ie_type: excluded,
+                kind: FindingKind::ExcludedBy(excluding),
+            });
+        }
+    }
     for f in fields {
         let mut present = ies.iter().filter(|ie| ie.ie_type == f.ie_type).peekable();
         if present.peek().is_none() {

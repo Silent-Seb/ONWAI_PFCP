@@ -83,6 +83,9 @@ pub enum FindingKind {
     /// The IE is defined for this message or grouped IE but not on the reference point it arrived on (the "Appl." columns). It is
     /// reported, not removed: the typed field holds it.
     NotOnThisInterface(crate::Interface),
+    /// The IE is present together with the IE of this type, which the specification excludes ("When this IE is present, the Transport
+    /// Level Marking IE shall not be present", Table 7.5.2.3-2). Both stay in their fields.
+    ExcludedBy(u16),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

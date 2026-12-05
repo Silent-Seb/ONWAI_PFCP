@@ -542,10 +542,12 @@ fn every_message_type_goes_through_receive_and_encode_unchanged() {
                 "{name} on {}: not byte-identical",
                 i.name()
             );
+            // every field is filled here: the IEs that are not on the interface, and the Transport Level Marking next to its excluder
             assert!(
-                d.findings
-                    .iter()
-                    .all(|f| matches!(f.kind, FindingKind::NotOnThisInterface(_))),
+                d.findings.iter().all(|f| matches!(
+                    f.kind,
+                    FindingKind::NotOnThisInterface(_) | FindingKind::ExcludedBy(_)
+                )),
                 "{name}: {:?}",
                 d.findings
             );
@@ -827,4 +829,58 @@ fn the_ies_that_the_tables_allow_several_times_are_not_reported_as_repeated() {
     });
     q.mpquic_address_information = vec![proxy(4433), proxy(4434)];
     assert_eq!(regroup(&q).mpquic_address_information.len(), 2);
+}
+
+#[test]
+fn an_extended_transport_level_marking_excludes_the_transport_level_marking() {
+    // "When this IE is present, the Transport Level Marking IE shall not be present" (Table 7.5.2.3-2)
+    let tos = TosTrafficClass {
+        value: 0x28,
+        mask: 0xfc,
+    };
+    let mut far = CreateFar::new(FarId(1), ApplyAction::new().with(ApplyAction::FORW));
+    let mut fwd = ForwardingParameters::new();
+    fwd.destination_interface = Some(DestinationInterface::CORE);
+    fwd.transport_level_marking = Some(TransportLevelMarking(tos));
+    far.forwarding_parameters = Some(fwd);
+    let mut req = minimal_session_establishment();
+    req.create_pdr[0].precedence = Some(Precedence(100));
+    req.create_far = vec![far];
+    let alone = Message::session(
+        Seid(0),
+        seq(5),
+        Body::SessionEstablishmentRequest(req.clone()),
+    );
+    assert!(alone.encode_for(Interface::N4).is_ok());
+    // both: refused when sending, reported when received
+    let mut ext = ExtendedTransportLevelMarking::new();
+    ext.transport_level_marking = Some(TransportLevelMarking(tos));
+    ext.associated_pdu_set_importance_values =
+        Some(PduSetImportance::new().with(PduSetImportance::PSI1));
+    req.create_far[0]
+        .forwarding_parameters
+        .as_mut()
+        .unwrap()
+        .extended_transport_level_marking
+        .push(ext);
+    let both = Message::session(Seid(0), seq(5), Body::SessionEstablishmentRequest(req));
+    let Err(SendError::NotApplicable(findings)) = both.encode_for(Interface::N4) else {
+        panic!("sent although both IEs are present")
+    };
+    assert_eq!(
+        findings,
+        vec![Finding {
+            parent: "Forwarding Parameters",
+            ie_type: 30,
+            kind: FindingKind::ExcludedBy(383),
+        }]
+    );
+    let d = delivered(only(receive(&both.encode().unwrap(), Interface::N4)));
+    assert!(
+        d.findings
+            .iter()
+            .any(|f| f.kind == FindingKind::ExcludedBy(383)),
+        "{:?}",
+        d.findings
+    );
 }
