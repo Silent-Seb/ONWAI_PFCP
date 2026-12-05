@@ -261,7 +261,10 @@ fn write_pcap(path: &str, frames: &[Frame]) -> std::io::Result<()> {
 }
 
 fn main() -> std::io::Result<()> {
-    let path = std::env::args().nth(1).expect("usage: dump_pcap OUT.pcap");
+    let Some(path) = std::env::args().nth(1) else {
+        eprintln!("usage: dump_pcap OUT.pcap");
+        std::process::exit(2);
+    };
     let t0 = Instant::now();
     let mut net = Net {
         t0,

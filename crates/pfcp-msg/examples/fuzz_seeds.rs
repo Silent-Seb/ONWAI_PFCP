@@ -42,9 +42,10 @@ fn write(dir: &Path, target: &str, name: &str, data: &[u8]) {
 }
 
 fn main() {
-    let dir = std::env::args()
-        .nth(1)
-        .expect("usage: fuzz_seeds <corpus dir>");
+    let Some(dir) = std::env::args().nth(1) else {
+        eprintln!("usage: fuzz_seeds <corpus dir>");
+        std::process::exit(2);
+    };
     let dir = Path::new(&dir);
     let mut n = 0;
     for (text, file) in FILES {

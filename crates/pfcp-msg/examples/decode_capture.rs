@@ -9,22 +9,31 @@ use pfcp_msg::{Interface, MESSAGES, Received, receive};
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let path = args
-        .next()
-        .expect("usage: decode_capture FILE [--interface N4]");
+    let Some(path) = args.next() else {
+        eprintln!("usage: decode_capture FILE [--interface N4]");
+        std::process::exit(2);
+    };
     let mut interface = None;
     while let Some(a) = args.next() {
         if a == "--interface" {
             interface = args.next();
         }
     }
-    let text = std::fs::read_to_string(&path).expect("readable file");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        eprintln!("cannot read {path}: {e}");
+        std::process::exit(1);
+    });
     let mut lines = text.lines().peekable();
     let from_file = lines
         .peek()
         .and_then(|l| l.strip_prefix("# interface: "))
         .map(str::to_string);
-    let name = interface.or(from_file).expect("an interface");
+    let Some(name) = interface.or(from_file) else {
+        eprintln!(
+            "no interface: give --interface Sxa|Sxb|Sxc|N4|N4mb or a first line \"# interface: ...\""
+        );
+        std::process::exit(2);
+    };
     let interface = match name.as_str() {
         "Sxa" => Interface::Sxa,
         "Sxb" => Interface::Sxb,
