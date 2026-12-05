@@ -437,6 +437,7 @@ bitmap_ie! {
 bitmap_ie! {
     /// Transport Level Marking Indications (clause 8.2.280).
     TransportLevelMarkingIndications, type 398, "Transport Level Marking Indications", min 1;
+    @check |s| { crate::bitmap::fixed_octets("Transport Level Marking Indications", s.octets(), 1) }
     /// Bit 1, Transport Level Marking based on the value of the Incoming Packets.
     TLMIP = (5, 1);
 }
@@ -446,6 +447,7 @@ bitmap_ie! {
     /// apply. PSI0 to PSI7 are bits 1 to 8 of octet 5, PSI8 to PSI15 bits 1 to 8 of octet 6. At least one bit shall be set.
     PduSetImportance, type 384, "PDU Set Importance", min 2;
     @check |s| {
+        crate::bitmap::fixed_octets("PDU Set Importance", s.octets(), 2)?;
         if s.is_empty() {
             return Err(IeError::invalid("PDU Set Importance", "at least one bit shall be set"));
         }

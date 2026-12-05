@@ -126,6 +126,22 @@ impl fmt::Debug for Bitmap {
     }
 }
 
+/// The check of an IE that the table of IE types calls "Fixed" (clause 8.1.2: "a fixed set of fields, and a fixed number of octets"):
+/// a value to be sent has no octet beyond the `n` defined ones, which a received value may have (it is kept, not rejected).
+pub(crate) fn fixed_octets(
+    ie: &'static str,
+    octets: &[u8],
+    n: usize,
+) -> Result<(), crate::IeError> {
+    if octets.len() > n {
+        return Err(crate::IeError::invalid(
+            ie,
+            "longer than the fixed number of octets of this IE",
+        ));
+    }
+    Ok(())
+}
+
 /// Define a flag or feature IE: a newtype around a [`Bitmap`] with a constant per named bit.
 ///
 /// `min` is the number of octets the value has at least (shorter received values are an invalid length; shorter constructed values

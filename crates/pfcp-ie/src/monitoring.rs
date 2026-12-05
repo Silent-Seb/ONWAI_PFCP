@@ -569,6 +569,7 @@ bytes_ie! {
 bitmap_ie! {
     /// Security Mode (STAMP) (clause 8.2.273): protection of the communication with the measurement endpoint.
     SecurityModeStamp, type 390, "Security Mode (STAMP)", min 1;
+    @check |s| { crate::bitmap::fixed_octets("Security Mode (STAMP)", s.octets(), 1) }
     /// Bit 1, Integrity Protection (STAMP authenticated mode).
     INTP = (5, 1);
     /// Bit 2, Confidentiality Protection.
@@ -661,6 +662,7 @@ impl Ie for KeyIdAndSharedSecret {
 bitmap_ie! {
     /// Session Reflector Mode (STAMP) (clause 8.2.279).
     SessionReflectorModeStamp, type 396, "Session Reflector Mode (STAMP)", min 1;
+    @check |s| { crate::bitmap::fixed_octets("Session Reflector Mode (STAMP)", s.octets(), 1) }
     /// Bit 1, Session Reflector Mode: 0 stateless, 1 stateful.
     SRM = (5, 1);
 }
@@ -1076,6 +1078,7 @@ bitmap_ie! {
     /// Expedited Transfer Indication (clause 8.2.278): exactly one of TRUE and FALSE is set.
     ExpeditedTransferIndication, type 395, "Expedited Transfer Indication", min 1;
     @check |s| {
+        crate::bitmap::fixed_octets("Expedited Transfer Indication", s.octets(), 1)?;
         if s.contains(ExpeditedTransferIndication::TRUE) == s.contains(ExpeditedTransferIndication::FALSE) {
             return Err(IeError::invalid("Expedited Transfer Indication", "exactly one of TRUE and FALSE shall be set"));
         }

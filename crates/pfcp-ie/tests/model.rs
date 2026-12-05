@@ -179,7 +179,8 @@ fn every_leaf_ie_has_a_valid_sample() {
 }
 
 /// Table 8.1.2-1 gives the number of fixed octets of each IE ("the minimum length of fixed octets defined for the IE"): a value that
-/// the encoder accepts is never shorter. The FQ-CSID is the one exception, it has a null-length form (a removal, clause 8.2.43).
+/// the encoder accepts is never shorter, and for the IEs that the table calls "Fixed" (38 of them) it is exactly that long. The FQ-CSID
+/// is the one exception, it has a null-length form (a removal, clause 8.2.43).
 #[test]
 fn no_strictly_valid_value_is_shorter_than_the_fixed_octets_of_its_ie() {
     let mut seed = 0x1234_5678_9abc_def0u64;
@@ -219,6 +220,15 @@ fn no_strictly_valid_value_is_shorter_than_the_fixed_octets_of_its_ie() {
                     "IE type {t} ({}): {v:02x?} is shorter than its {fixed} fixed octets",
                     row["name"]
                 );
+                // "Fixed Length: the IE has a fixed set of fields, and a fixed number of octets" (clause 8.1.2)
+                if row["ref"].as_str().is_some_and(|r| r.starts_with("Fixed")) {
+                    assert_eq!(
+                        v.len(),
+                        fixed,
+                        "IE type {t} ({}): {v:02x?} is not {fixed} octets long",
+                        row["name"]
+                    );
+                }
             }
         }
     }
