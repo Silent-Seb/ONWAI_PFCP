@@ -2757,7 +2757,8 @@ impl Node {
     /// The response copies the sequence number and the message priority of the request (clause 6.2.4.5.2), carries the UP function's
     /// Load/Overload Control Information (see [`Node::attach_load_information`]), is checked against the tables of the node's
     /// interface and is kept to answer retransmissions of the request. If it is not valid the request stays open and the error says
-    /// what is wrong.
+    /// what is wrong. A Session Establishment or Modification Response with Cause "Request partially accepted" is refused with
+    /// [`NodeError::FeatureNotSupported`] unless the CP function announced the PSUCC feature (clause 5.2.9).
     pub fn respond_session(
         &mut self,
         id: RequestId,
@@ -2786,6 +2787,24 @@ impl Node {
         self.attach_load_information(from.ip(), &mut body);
         let mut msg = Message::session(remote_seid, header.seq, body);
         msg.header.priority = header.priority;
+        // "Request partially accepted" answers a Session Establishment or Modification Request only if the CP function announced the PSUCC
+        // feature (clauses 5.2.9, 6.3.2.3, 6.3.3.3, Table 8.2.1-1); without it the UP function rejects the request
+        if matches!(request_type, 50 | 52)
+            && msg.cause() == Some(Cause::REQUEST_PARTIALLY_ACCEPTED)
+            && !self.assoc_idx(from.ip()).is_some_and(|i| {
+                self.assocs[i]
+                    .info
+                    .features
+                    .cp
+                    .as_ref()
+                    .is_some_and(|f| f.contains(CpFunctionFeatures::PSUCC))
+            })
+        {
+            return Err(NodeError::FeatureNotSupported {
+                peer: from.ip(),
+                feature: "PSUCC",
+            });
+        }
         msg.encode_for(self.cfg.interface)
             .map_err(NodeError::Send)?;
         let d = self.deferred.remove(&id).expect("checked above");

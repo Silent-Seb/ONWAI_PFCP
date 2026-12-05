@@ -303,7 +303,12 @@ struct Peer {
 
 impl Peer {
     fn new(n: u8, role: Role) -> Peer {
-        let cfg = Config::new(role, Interface::N4, node(n), NtpTimestamp(0xe000_0001));
+        Peer::with(n, role, |_| {})
+    }
+
+    fn with(n: u8, role: Role, setup: impl FnOnce(&mut Config)) -> Peer {
+        let mut cfg = Config::new(role, Interface::N4, node(n), NtpTimestamp(0xe000_0001));
+        setup(&mut cfg);
         Peer {
             addr: SocketAddr::new(IpAddr::from([127, 0, 0, n]), 8805),
             node: Node::new(cfg),
@@ -660,5 +665,70 @@ fn sxc_tdf_session_for_an_application() {
             Body::SessionEstablishmentRequest(req),
             Seid(0),
         );
+    }
+}
+
+#[test]
+fn a_partial_acceptance_needs_the_psucc_feature_of_the_cp_function() {
+    // clauses 5.2.9, 6.3.2.3: "Request partially accepted" only if the CP function announced PSUCC, else the UP function rejects
+    for (psucc, accepted) in [(false, false), (true, true)] {
+        let now = Instant::now();
+        let mut smf = Peer::with(1, Role::ControlPlane, |c| {
+            if psucc {
+                c.cp_features = CpFunctionFeatures::new().with(CpFunctionFeatures::PSUCC);
+            }
+        });
+        let mut upf = Peer::new(2, Role::UserPlane);
+        smf.node.setup_association(now, upf.addr).unwrap();
+        settle(now, &mut smf, &mut upf);
+        smf.take();
+        upf.take();
+        let smf_ids = SessionIds::new(Seid(0x1001));
+        let req = fivegs::pdu_session_establishment(&pdu_session(None)).unwrap();
+        smf.node
+            .send_session_request(
+                now,
+                upf.addr.ip(),
+                smf_ids.request(Body::SessionEstablishmentRequest(req)),
+            )
+            .unwrap();
+        settle(now, &mut smf, &mut upf);
+        let (id, msg) = next_request(&mut upf);
+        let Body::SessionEstablishmentRequest(r) = &msg.body else {
+            panic!()
+        };
+        let upf_ids = SessionIds::from_establishment_request(Seid(0x2001), r);
+        let mut resp =
+            SessionEstablishmentResponse::new(node(2), Cause::REQUEST_PARTIALLY_ACCEPTED);
+        resp.up_f_seid = Some(Fseid {
+            seid: upf_ids.local,
+            ipv4: Some("127.0.0.2".parse().unwrap()),
+            ipv6: None,
+        });
+        let r = upf.node.respond_session(
+            id,
+            upf_ids.response_seid(),
+            Body::SessionEstablishmentResponse(resp.clone()),
+        );
+        if accepted {
+            r.unwrap();
+        } else {
+            assert_eq!(
+                r.unwrap_err(),
+                NodeError::FeatureNotSupported {
+                    peer: smf.addr.ip(),
+                    feature: "PSUCC"
+                }
+            );
+            // the request stays open: the rejection can still be sent
+            resp.cause = Cause::RULE_CREATION_MODIFICATION_FAILURE;
+            upf.node
+                .respond_session(
+                    id,
+                    upf_ids.response_seid(),
+                    Body::SessionEstablishmentResponse(resp),
+                )
+                .unwrap();
+        }
     }
 }
