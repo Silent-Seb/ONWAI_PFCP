@@ -12,7 +12,8 @@ use crate::{Ie, IeError, VlanTag};
 
 bitmap_ie! {
     /// Apply Action (clause 8.2.26): what the UP function does with the packets of a FAR. One and only one of DROP, FORW, BUFF, IPMA,
-    /// IPMD and (FSSM and/or MBSU) shall be set; NOCP and BDPN only with BUFF; DFRT only with FORW; DUPL may accompany any.
+    /// IPMD and (FSSM and/or MBSU) shall be set; NOCP and BDPN only with BUFF; DFRT only with FORW; DUPL only with DROP, FORW or BUFF; EDRT
+    /// with FORW; DDPN with DROP or BUFF (the "may be set with" sentences of clause 8.2.26).
     ApplyAction, type 44, "Apply Action", min 1;
     @check |s| {
         let one_of = [
@@ -31,6 +32,17 @@ bitmap_ie! {
         }
         if s.contains(ApplyAction::DFRT) && !s.contains(ApplyAction::FORW) {
             return Err(IeError::invalid("Apply Action", "DFRT may only be set together with FORW"));
+        }
+        if s.contains(ApplyAction::DUPL)
+            && !(s.contains(ApplyAction::DROP) || s.contains(ApplyAction::FORW) || s.contains(ApplyAction::BUFF))
+        {
+            return Err(IeError::invalid("Apply Action", "DUPL may only be set together with DROP, FORW or BUFF"));
+        }
+        if s.contains(ApplyAction::EDRT) && !s.contains(ApplyAction::FORW) {
+            return Err(IeError::invalid("Apply Action", "EDRT may only be set together with FORW"));
+        }
+        if s.contains(ApplyAction::DDPN) && !(s.contains(ApplyAction::DROP) || s.contains(ApplyAction::BUFF)) {
+            return Err(IeError::invalid("Apply Action", "DDPN may only be set together with DROP or BUFF"));
         }
         Ok(())
     }

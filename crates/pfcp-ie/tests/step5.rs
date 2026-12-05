@@ -953,3 +953,25 @@ fn rat_type_slice_and_nf() {
             .is_length_error()
     );
 }
+
+/// Clause 8.2.26: DUPL "may be set with any of the DROP, FORW, BUFF and NOCP flags", EDRT "if the FORW flag is set", DDPN "with any
+/// of the DROP and BUFF flags": outside those the sender is refused.
+#[test]
+fn apply_action_companion_flags() {
+    // octet 5: DROP 1, FORW 2, BUFF 4, NOCP 8, DUPL 16, IPMA 32, IPMD 64; octet 6: EDRT 1, BDPN 2, DDPN 4
+    for (v, ok) in [
+        ([0x11u8, 0u8], true), // DROP + DUPL
+        ([0x12, 0], true),     // FORW + DUPL
+        ([0x14, 0], true),     // BUFF + DUPL
+        ([0x1c, 0], true),     // BUFF + NOCP + DUPL
+        ([0x30, 0], false),    // IPMA + DUPL
+        ([0x50, 0], false),    // IPMD + DUPL
+        ([0x02, 1], true),     // FORW + EDRT
+        ([0x01, 1], false),    // DROP + EDRT
+        ([0x01, 4], true),     // DROP + DDPN
+        ([0x04, 4], true),     // BUFF + DDPN
+        ([0x02, 4], false),    // FORW + DDPN
+    ] {
+        assert_eq!(pfcp_ie::strict_value(44, &v).is_some(), ok, "{v:02x?}");
+    }
+}
