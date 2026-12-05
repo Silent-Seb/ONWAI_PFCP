@@ -27,7 +27,10 @@ an SMF, UPF, SGW-C/U, PGW-C/U, TDF or into a test tool, and you keep ownership o
 | **Examples** | `smf_sim` ↔ `upf_sim` and `sgwc_sim` ↔ `sgwu_sim` on loopback, run by CI | this repo |
 
 **Not included:** a UPF/SMF/SGW/PGW, a session or rule store, packet forwarding, GTP-U or GTPv2-C (see TS 29.281, 29.274), DNS-based UP/CP selection
-(TS 29.303, Annex B), NAS/NGAP/S1AP (NGAP: ONWAI_ngap), SCTP (ONWAI_sctp), charging (Gy/Rf/Nchf), the HTTP/SBI side of the SMF. Rel-20 features such as
+(TS 29.303, Annex B), NAS/NGAP/S1AP (NGAP: ONWAI_ngap), SCTP (ONWAI_sctp), charging (Gy/Rf/Nchf), the HTTP/SBI side of the SMF. **N16a** (Annex D, PFCP session messages between SMF and I-SMF in the binary part of an HTTP multipart
+message): the codec reads and writes those session messages with the N4 tables (the Annex says the rest of the specification applies and gives no
+columns of its own); the HTTP transport, the DNAI marking of UL CL/BP versus PSA2 and the rule that no node related messages and no Load/Overload
+Control Information cross N16a are the caller's. Rel-20 features such as
 SCONE, XR or abnormal-traffic mitigation get **codecs**, not behaviour.
 
 Where this README and a specification disagree, **the specification wins**. The specifications are not vendored (see `NOTICE.md`). The code is
