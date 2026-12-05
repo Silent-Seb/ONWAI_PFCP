@@ -389,6 +389,9 @@ pub enum Dropped {
     StaleRecoveryTimeStamp,
     /// A node related message other than Heartbeat and Association Setup from a peer with no association: answered with Cause 72.
     NoAssociation(u8),
+    /// The datagram's source address cannot be a PFCP peer (unspecified, multicast or the IPv4 limited broadcast address): it is
+    /// forged, and an answer would go to many hosts or nowhere. Nothing is answered and no peer is recorded.
+    BadSource,
 }
 
 /// What the node wants done.
@@ -421,6 +424,8 @@ pub enum NodeError {
     FeatureNotSupported { peer: IpAddr, feature: &'static str },
     /// The UP function announced that it will shut down gracefully (clause 5.8.2): a CP function does not establish new PFCP sessions on it.
     PeerShuttingDown(IpAddr),
+    /// The address cannot be a PFCP peer: unspecified, multicast, the IPv4 limited broadcast address, or UDP port 0.
+    InvalidPeer(SocketAddr),
     /// The message is invalid for the interface or could not be encoded.
     Send(SendError),
     /// Not a session related request (the message type is given), which is what [`Node::send_session_request`] sends.
@@ -448,6 +453,7 @@ impl core::fmt::Display for NodeError {
             NodeError::UnknownRequest(id) => {
                 write!(f, "no request {id:?} is waiting for an answer")
             }
+            NodeError::InvalidPeer(a) => write!(f, "{a} cannot be a PFCP peer"),
             NodeError::AssociationLimit { max } => {
                 write!(f, "the limit of {max} PFCP associations is reached")
             }
@@ -580,6 +586,11 @@ impl core::fmt::Debug for Node {
             .field("pending", &self.pending.len())
             .finish()
     }
+}
+
+/// Can a PFCP peer have this address? Not the unspecified address, a multicast address or the IPv4 limited broadcast address.
+fn usable_address(ip: IpAddr) -> bool {
+    !(ip.is_unspecified() || ip.is_multicast() || ip == IpAddr::V4(std::net::Ipv4Addr::BROADCAST))
 }
 
 /// The smallest T1 and heartbeat interval the node works with: a smaller [`Config::t1`] or [`HeartbeatConfig::interval`] is raised to it.
@@ -1095,6 +1106,9 @@ impl Node {
         peer: SocketAddr,
         build: impl FnOnce(&mut AssociationSetupRequest),
     ) -> Result<SeqNo, NodeError> {
+        if !usable_address(peer.ip()) || peer.port() == 0 {
+            return Err(NodeError::InvalidPeer(peer));
+        }
         // refuse early what the answer could not be used for (a peer we already have an association with is replaced, not added)
         if self.assocs.len() >= self.cfg.max_associations && self.assoc_idx(peer.ip()).is_none() {
             return Err(NodeError::AssociationLimit {
@@ -1393,6 +1407,13 @@ impl Node {
     pub fn handle_datagram(&mut self, now: Instant, from: SocketAddr, data: &[u8]) {
         self.now = Some(now);
         self.prune_cache_lazily(now);
+        if !usable_address(from.ip()) {
+            self.event(Event::Discarded {
+                from,
+                why: Dropped::BadSource,
+            });
+            return;
+        }
         for r in receive(data, self.cfg.interface) {
             match r {
                 Received::Delivered(d) => self.on_delivered(now, from, *d),

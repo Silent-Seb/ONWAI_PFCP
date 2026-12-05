@@ -33,7 +33,7 @@ loop {
 | Session Set Deletion / Modification | 7.4.6, 7.4.7 | both / CP | delivered to the application, which deletes or moves the sessions | `SessionSetDeletion { id }`, `SessionSetModification { id }` |
 | Session related messages | 5.8.3 | - | without association: answered with Cause 72 "No established PFCP Association"; with one: requests are delivered (step 11 builds the answers), responses are matched to the request we sent | `Session { id }`, `Response { kind: Session(type) }` |
 
-Rules that apply to every message: a message that makes no sense in its direction (clause 7.6.5) is dropped (`Discarded(Direction)`); a
+Rules that apply to every message: a datagram whose source address cannot be a peer (unspecified, multicast, the IPv4 limited broadcast address; a forged source, and an answer would go to many hosts) is dropped without an answer (`Discarded(BadSource)`), and `setup_association` refuses such an address and UDP port 0 (`NodeError::InvalidPeer`); a message that makes no sense in its direction (clause 7.6.5) is dropped (`Discarded(Direction)`); a
 datagram of another PFCP version is answered with a Version Not Supported Response (7.6.2); malformed requests are answered as clause 7.6
 says (see `pfcp_msg::receive`); responses are matched to requests by peer IP address, UDP port, sequence number and message type (the type after the request's; a Version Not Supported
 Response fits any request), others are dropped (`Discarded(UnexpectedResponse)`). When the association with a peer ends (path failure, restart,

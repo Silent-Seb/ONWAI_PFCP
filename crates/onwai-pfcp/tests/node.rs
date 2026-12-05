@@ -2781,3 +2781,56 @@ fn a_heartbeat_interval_of_zero_does_not_make_the_peers_answer_each_other_for_ev
     assert!(sent < 400, "{sent} datagrams in 50 ms");
     assert!(cp.node.association(up.addr.ip()).is_some());
 }
+
+#[test]
+fn a_datagram_from_an_address_that_cannot_be_a_peer_is_not_answered() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    cp.node.setup_association(now, addr(2)).unwrap();
+    let request = match cp.node.poll_output() {
+        Some(Output::Send { data, .. }) => data,
+        other => panic!("{other:?}"),
+    };
+    for ip in [
+        IpAddr::from([224, 0, 0, 1]),
+        IpAddr::from([0, 0, 0, 0]),
+        IpAddr::from([255, 255, 255, 255]),
+        "ff02::1".parse().unwrap(),
+        "::".parse().unwrap(),
+    ] {
+        let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
+        up.node
+            .handle_datagram(now, SocketAddr::new(ip, 8805), &request);
+        let out = up.node.drain_output();
+        assert!(
+            matches!(
+                out.as_slice(),
+                [Output::Event(Event::Discarded {
+                    why: Dropped::BadSource,
+                    ..
+                })]
+            ),
+            "{ip}: {out:?}"
+        );
+        assert_eq!(up.node.associations().count(), 0);
+    }
+}
+
+#[test]
+fn an_association_is_not_set_up_with_an_address_that_cannot_be_a_peer() {
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |_| {});
+    for a in [
+        SocketAddr::new(IpAddr::from([224, 0, 0, 1]), 8805),
+        SocketAddr::new(IpAddr::from([0, 0, 0, 0]), 8805),
+        SocketAddr::new(IpAddr::from([255, 255, 255, 255]), 8805),
+        SocketAddr::new(IpAddr::from([127, 0, 0, 2]), 0),
+    ] {
+        assert_eq!(
+            cp.node.setup_association(now, a),
+            Err(NodeError::InvalidPeer(a))
+        );
+    }
+    assert!(cp.node.poll_output().is_none());
+    assert!(cp.node.setup_association(now, addr(2)).is_ok());
+}
