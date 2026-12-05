@@ -172,6 +172,20 @@ impl<'a> Slots<'a> {
         Ok(v)
     }
 
+    /// What to report for the IE at `i` that did not decode: an IE with no content inside an "Update ..." grouped IE is a removal
+    /// (clauses 5.2.1, 5.6.3), anything else is malformed.
+    fn failure(&self, i: usize, e: MsgError) -> FindingKind {
+        if self.ies[i].data.is_empty() && self.parent.starts_with("Update ") {
+            return FindingKind::NullLength;
+        }
+        FindingKind::Malformed(match e.kind {
+            crate::MsgErrorKind::Malformed(ie) => ie,
+            crate::MsgErrorKind::MissingMandatory => {
+                pfcp_ie::IeError::invalid("grouped IE", "a mandatory IE inside is missing")
+            }
+        })
+    }
+
     /// An optional field: the first IE of the type; if it is malformed it is treated as absent and kept raw.
     pub fn optional<T: Member>(&mut self, ctx: &mut Ctx) -> Option<T> {
         let idx = self.of_type(T::IE_TYPE);
@@ -183,17 +197,8 @@ impl<'a> Slots<'a> {
                 Some(v)
             }
             Err(e) => {
-                ctx.note(
-                    self.parent,
-                    T::IE_TYPE,
-                    FindingKind::Malformed(match e.kind {
-                        crate::MsgErrorKind::Malformed(ie) => ie,
-                        crate::MsgErrorKind::MissingMandatory => pfcp_ie::IeError::invalid(
-                            "grouped IE",
-                            "a mandatory IE inside is missing",
-                        ),
-                    }),
-                );
+                let kind = self.failure(first, e);
+                ctx.note(self.parent, T::IE_TYPE, kind);
                 None
             }
         }
@@ -208,17 +213,10 @@ impl<'a> Slots<'a> {
                     self.used[i] = true;
                     out.push(v);
                 }
-                Err(e) => ctx.note(
-                    self.parent,
-                    T::IE_TYPE,
-                    FindingKind::Malformed(match e.kind {
-                        crate::MsgErrorKind::Malformed(ie) => ie,
-                        crate::MsgErrorKind::MissingMandatory => pfcp_ie::IeError::invalid(
-                            "grouped IE",
-                            "a mandatory IE inside is missing",
-                        ),
-                    }),
-                ),
+                Err(e) => {
+                    let kind = self.failure(i, e);
+                    ctx.note(self.parent, T::IE_TYPE, kind);
+                }
             }
         }
         out

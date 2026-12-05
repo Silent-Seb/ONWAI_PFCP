@@ -710,3 +710,35 @@ fn a_malformed_repetition_inside_a_mandatory_group_is_ignored_too() {
         Received::BadRequest(_)
     ));
 }
+
+#[test]
+fn a_null_length_leaf_ie_in_an_update_rule_is_kept_as_it_came() {
+    // clause 5.6.3: a URR ID or QER ID with length 0 in an Update PDR stops the URRs / QERs of that PDR. The leaf codec cannot decode
+    // an empty URR ID, so the IE stays in `extra` (the receiver reads the removal there) and is written back as it came.
+    let b = hex(concat!(
+        "21 34 00 1a  00 00 00 00 00 00 00 01  00 00 01 00  ",
+        "00 09 00 0a  00 38 00 02 00 01  00 51 00 00"
+    ));
+    let d = delivered(only(receive(&b, Interface::N4)));
+    let Body::SessionModificationRequest(r) = &d.message.body else {
+        panic!()
+    };
+    assert_eq!(
+        d.findings
+            .iter()
+            .map(|f| (f.ie_type, f.kind.clone()))
+            .collect::<Vec<_>>(),
+        vec![(81, FindingKind::NullLength)],
+        "a removal, not a malformed IE"
+    );
+    assert_eq!(r.update_pdr[0].urr_id, None);
+    assert_eq!(r.update_pdr[0].extra, vec![RawIe::new(81, vec![]).unwrap()]);
+    assert_eq!(d.message.encode().unwrap(), b);
+    // and it is built the same way
+    let mut upd = UpdatePdr::new(PdrId(1));
+    upd.extra.push(RawIe::new(81, vec![]).unwrap());
+    let mut smr = SessionModificationRequest::new();
+    smr.update_pdr.push(upd);
+    let m = Message::session(Seid(1), seq(1), Body::SessionModificationRequest(smr));
+    assert_eq!(m.encode().unwrap(), b);
+}

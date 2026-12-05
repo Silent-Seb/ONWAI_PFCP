@@ -72,6 +72,10 @@ impl std::error::Error for MsgError {}
 pub enum FindingKind {
     /// An optional or conditional IE could not be decoded: it is treated as absent (clause 7.6.8).
     Malformed(IeError),
+    /// An IE with a null length inside an "Update ..." grouped IE: the specification's way to remove what the IE provisioned (clauses
+    /// 5.2.1, 5.6.3: "updating the Rule including the IEs to be removed with a null length", a URR ID or QER ID with length 0 in an
+    /// Update PDR). It is not malformed: the typed field is empty and the IE stays in `extra`, byte-identical, for the receiver to act on.
+    NullLength,
     /// The IE type occurs again where repetition is not specified: only the first is used (clause 7.6.10).
     Repeated,
     /// The IE type is not one this message or grouped IE defines: unknown, or known but unexpected here (clauses 7.6.1, 7.6.9).
