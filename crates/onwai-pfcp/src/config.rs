@@ -30,7 +30,7 @@ impl Role {
 /// the implementation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeartbeatConfig {
-    /// Time between Heartbeat Requests to a peer.
+    /// Time between Heartbeat Requests to a peer. Values below 1 ms are raised to 1 ms.
     pub interval: Duration,
     /// This many Heartbeat Requests in a row that got no response, each after its T1/N1 retransmissions ([`Config::t1`],
     /// [`Config::n1`], clause 6.4), mean the path is down: the association is deleted.

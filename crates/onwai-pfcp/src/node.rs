@@ -582,10 +582,10 @@ impl core::fmt::Debug for Node {
     }
 }
 
-/// How often the datagrams make the node look for expired responses (a timer call always does).
-/// The smallest T1 the node works with: a smaller [`Config::t1`] is raised to it.
+/// The smallest T1 and heartbeat interval the node works with: a smaller [`Config::t1`] or [`HeartbeatConfig::interval`] is raised to it.
 pub(crate) const MIN_T1: Duration = Duration::from_millis(1);
 
+/// How often the datagrams make the node look for expired responses (a timer call always does).
 const PRUNE_EVERY: Duration = Duration::from_millis(100);
 
 /// `addr` with another port, everything else (the scope id of a link-local IPv6 address) kept.
@@ -623,6 +623,9 @@ impl Node {
         // a T1 of zero would send all `1 + n1` transmissions of a request at the same instant, and with a large N1 `poll_timeout`
         // would never move on
         cfg.t1 = cfg.t1.max(MIN_T1);
+        // a heartbeat interval of zero would probe again the instant a response arrives: two nodes would answer each other for ever
+        // without the clock moving
+        cfg.heartbeat.interval = cfg.heartbeat.interval.max(MIN_T1);
         Node {
             cfg,
             assocs: Vec::new(),

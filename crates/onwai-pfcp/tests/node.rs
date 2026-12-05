@@ -2740,3 +2740,44 @@ fn a_t1_of_zero_does_not_send_every_retransmission_at_once() {
         "about one transmission per millisecond, got {sent} in 100 ms"
     );
 }
+
+#[test]
+fn a_heartbeat_interval_of_zero_does_not_make_the_peers_answer_each_other_for_ever() {
+    // the interval is raised to 1 ms: the clock moves on between two probes
+    let now = Instant::now();
+    let mut cp = Peer::new(1, Role::ControlPlane, 1, |c| {
+        c.heartbeat.interval = Duration::ZERO;
+    });
+    let mut up = Peer::new(2, Role::UserPlane, 1, |c| {
+        c.heartbeat.interval = Duration::ZERO;
+    });
+    assert_eq!(
+        cp.node.config().heartbeat.interval,
+        Duration::from_millis(1)
+    );
+    cp.node.setup_association(now, up.addr).unwrap();
+    pump(now, &mut cp, &mut up, false, false);
+    // drive both nodes for 50 ms of simulated time: about one probe per millisecond and direction, not thousands at one instant
+    let (mut t, mut sent) = (now, 0usize);
+    for _ in 0..2_000 {
+        let Some(next) = [cp.node.poll_timeout(), up.node.poll_timeout()]
+            .into_iter()
+            .flatten()
+            .min()
+        else {
+            break;
+        };
+        t = t.max(next);
+        if t > now + Duration::from_millis(50) {
+            break;
+        }
+        cp.node.handle_timeout(t);
+        up.node.handle_timeout(t);
+        let before = cp.sent.len() + up.sent.len();
+        pump(t, &mut cp, &mut up, false, false);
+        sent += cp.sent.len() + up.sent.len() - before;
+    }
+    assert!(t > now + Duration::from_millis(40), "the clock moved on");
+    assert!(sent < 400, "{sent} datagrams in 50 ms");
+    assert!(cp.node.association(up.addr.ip()).is_some());
+}
