@@ -39,6 +39,7 @@ fn interface(name: &str) -> Interface {
         "Sxc" => Interface::Sxc,
         "N4" => Interface::N4,
         "N4mb" => Interface::N4mb,
+        "SxaSxb" => Interface::SxaSxb,
         other => panic!("interface {other}"),
     }
 }
