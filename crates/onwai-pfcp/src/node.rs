@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 use pfcp_msg::Interface;
 use pfcp_msg::ie::{
     AlternativeSmfIpAddress, Cause, CpFunctionFeatures, Ie, NodeId, NtpTimestamp, OffendingIe,
-    PfcpAsReqFlags, PfcpAsRspFlags, PfcpAssociationReleaseRequest, RecoveryTimeStamp, SmfSetId,
-    TimerState, UpFunctionFeatures,
+    PfcpAsReqFlags, PfcpAsRspFlags, PfcpAssociationReleaseRequest, PfcpAuReqFlags,
+    RecoveryTimeStamp, SmfSetId, TimerState, UpFunctionFeatures,
 };
 use pfcp_msg::wire::{Header, Priority, Seid, SeqNo};
 use pfcp_msg::{
@@ -1123,13 +1123,36 @@ impl Node {
         self.setup_association_with(now, peer, |_| {})
     }
 
+    /// Whether we and the peer of association `idx` announced the Enhanced PFCP Association Release feature (EPFAR).
+    fn epfar_on_both_sides(&self, idx: usize) -> bool {
+        let peer = &self.assocs[idx].info.features;
+        match self.cfg.role {
+            Role::ControlPlane => {
+                self.cfg.cp_features.contains(CpFunctionFeatures::EPFAR)
+                    && peer
+                        .up
+                        .as_ref()
+                        .is_some_and(|f| f.contains(UpFunctionFeatures::EPFAR))
+            }
+            Role::UserPlane => {
+                self.cfg.up_features.contains(UpFunctionFeatures::EPFAR)
+                    && peer
+                        .cp
+                        .as_ref()
+                        .is_some_and(|f| f.contains(CpFunctionFeatures::EPFAR))
+            }
+        }
+    }
+
     fn established(&self, ip: IpAddr) -> Result<usize, NodeError> {
         self.assoc_idx(ip).ok_or(NodeError::NoAssociation(ip))
     }
 
     /// Send an Association Update Request to an associated peer (clause 6.2.7). `build` receives the request with our Node ID filled in
     /// and our features, which it can change or extend (release request, graceful release period, flags, ...). A UP function that asks for
-    /// its association to be released with a Graceful Release Period releases it by itself when the period passes.
+    /// its association to be released with a Graceful Release Period releases it by itself when the period passes. The URSS flag and
+    /// the release preparation flag (PARPS) belong to the Enhanced PFCP Association Release: they are refused with
+    /// [`NodeError::FeatureNotSupported`] unless both sides announced EPFAR (clauses 5.18, 6.2.7).
     pub fn update_association(
         &mut self,
         now: Instant,
@@ -1145,6 +1168,19 @@ impl Node {
             .pfcp_association_release_request
             .as_ref()
             .is_some_and(|r| r.contains(PfcpAssociationReleaseRequest::URSS));
+        // the release preparation and the URSS flag belong to the Enhanced PFCP Association Release, "when both the CP function and the
+        // UP function support the EPFAR feature" (clauses 5.18, 6.2.7.2.1, 6.2.7.3.1)
+        let enhanced_release = urss
+            || req
+                .pfcpaureq_flags
+                .as_ref()
+                .is_some_and(|f| f.contains(PfcpAuReqFlags::PARPS));
+        if enhanced_release && !self.epfar_on_both_sides(idx) {
+            return Err(NodeError::FeatureNotSupported {
+                peer,
+                feature: "EPFAR",
+            });
+        }
         let grace = req
             .pfcp_association_release_request
             .as_ref()

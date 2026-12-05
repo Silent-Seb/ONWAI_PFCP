@@ -1233,7 +1233,16 @@ fn urss_does_not_release_unless_both_sides_support_epfar() {
     let now = Instant::now();
     for (cp_epfar, up_epfar) in [(false, true), (true, false), (false, false)] {
         let (mut cp, mut up) = epfar_pair(now, cp_epfar, up_epfar, None);
-        send_urss(now, &mut up, &mut cp);
+        // a UP function that follows clause 6.2.7.3.1 does not send URSS without EPFAR on both sides (see the next test), so the
+        // request is built by hand to see what the CP function does with one
+        let mut r = onwai_pfcp::msg::AssociationUpdateRequest::new(node_id(2));
+        r.pfcp_association_release_request =
+            Some(PfcpAssociationReleaseRequest::new().with(PfcpAssociationReleaseRequest::URSS));
+        let bytes = Message::node(SeqNo::new(77).unwrap(), Body::AssociationUpdateRequest(r))
+            .encode()
+            .unwrap();
+        cp.node.handle_datagram(now, up.addr, &bytes);
+        settle(now, &mut cp, &mut up);
         assert!(
             cp.node.association(up.addr.ip()).is_some(),
             "cp {cp_epfar} up {up_epfar}"
@@ -1243,12 +1252,67 @@ fn urss_does_not_release_unless_both_sides_support_epfar() {
 }
 
 #[test]
+fn release_preparation_and_urss_are_not_sent_without_epfar_on_both_sides() {
+    // clauses 5.18, 6.2.7.2.1, 6.2.7.3.1
+    let now = Instant::now();
+    for (cp_epfar, up_epfar) in [(false, true), (true, false), (false, false)] {
+        let (mut cp, mut up) = epfar_pair(now, cp_epfar, up_epfar, None);
+        let err = up
+            .node
+            .update_association(now, cp.addr.ip(), |r| {
+                r.pfcp_association_release_request = Some(
+                    PfcpAssociationReleaseRequest::new().with(PfcpAssociationReleaseRequest::URSS),
+                );
+            })
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NodeError::FeatureNotSupported {
+                peer: cp.addr.ip(),
+                feature: "EPFAR"
+            }
+        );
+        let err = cp
+            .node
+            .update_association(now, up.addr.ip(), |r| {
+                r.pfcpaureq_flags = Some(PfcpAuReqFlags::new().with(PfcpAuReqFlags::PARPS));
+            })
+            .unwrap_err();
+        assert_eq!(
+            err,
+            NodeError::FeatureNotSupported {
+                peer: up.addr.ip(),
+                feature: "EPFAR"
+            }
+        );
+        // an ordinary update is not affected
+        up.node
+            .update_association(now, cp.addr.ip(), |_| {})
+            .unwrap();
+    }
+    // with EPFAR on both sides both are sent
+    let (mut cp, mut up) = epfar_pair(now, true, true, None);
+    cp.node
+        .update_association(now, up.addr.ip(), |r| {
+            r.pfcpaureq_flags = Some(PfcpAuReqFlags::new().with(PfcpAuReqFlags::PARPS));
+        })
+        .unwrap();
+    settle(now, &mut cp, &mut up);
+}
+
+#[test]
 fn the_up_function_releases_by_itself_when_the_urss_timer_runs_out() {
     let now = Instant::now();
     let timer = Duration::from_secs(10);
-    // the CP function does not release (no EPFAR on its side), so only the timer ends the association
-    let (mut cp, mut up) = epfar_pair(now, false, true, Some(timer));
-    send_urss(now, &mut up, &mut cp);
+    let (cp, mut up) = epfar_pair(now, true, true, Some(timer));
+    // the request is not delivered to the CP function (it is lost), so only the timer ends the association
+    up.node
+        .update_association(now, cp.addr.ip(), |r| {
+            r.pfcp_association_release_request = Some(
+                PfcpAssociationReleaseRequest::new().with(PfcpAssociationReleaseRequest::URSS),
+            );
+        })
+        .unwrap();
     up.take();
     up.node.handle_timeout(now + timer - Duration::from_secs(1));
     assert!(
@@ -1267,8 +1331,14 @@ fn the_up_function_releases_by_itself_when_the_urss_timer_runs_out() {
     )));
 
     // without the timer configured it never releases by itself
-    let (mut cp, mut up) = epfar_pair(now, false, true, None);
-    send_urss(now, &mut up, &mut cp);
+    let (cp, mut up) = epfar_pair(now, true, true, None);
+    up.node
+        .update_association(now, cp.addr.ip(), |r| {
+            r.pfcp_association_release_request = Some(
+                PfcpAssociationReleaseRequest::new().with(PfcpAssociationReleaseRequest::URSS),
+            );
+        })
+        .unwrap();
     up.node.handle_timeout(now + Duration::from_secs(3600));
     assert!(up.node.association(cp.addr.ip()).is_some());
 }
