@@ -762,3 +762,24 @@ fn uri_and_base64_ies_are_checked_for_their_text_format_on_encode() {
         assert_eq!(pfcp_ie::strict_value(322, bad.as_bytes()), None, "{bad}");
     }
 }
+
+#[test]
+fn trace_information_and_apn_dnn_are_checked_for_their_format_on_encode() {
+    // Trace Information: 00 f1 10 is MCC 001, MNC 01 (filler as the third MNC digit); the figure of the clause gives the octets
+    let ok = "00 f1 10 01 02 03 00 01 00 00";
+    assert!(pfcp_ie::strict_value(152, &hex(ok)).is_some());
+    // MCC digit above 9, MNC digit above 9, a filler that is not the third MNC digit
+    for bad in [
+        "0a f1 10 01 02 03 00 01 00 00",
+        "00 f1 1a 01 02 03 00 01 00 00",
+        "f0 f1 10 01 02 03 00 01 00 00",
+        "00 a1 10 01 02 03 00 01 00 00",
+    ] {
+        assert_eq!(pfcp_ie::strict_value(152, &hex(bad)), None, "{bad}");
+    }
+    // APN/DNN: DNS label form (TS 23.003 clause 9.1), not a dotted string
+    assert!(pfcp_ie::strict_value(159, &hex("08 69 6e 74 65 72 6e 65 74")).is_some());
+    assert_eq!(pfcp_ie::strict_value(159, b"internet.apn"), None);
+    assert_eq!(pfcp_ie::strict_value(159, &[]), None);
+    assert_eq!(pfcp_ie::strict_value(159, &hex("09 69 6e 74")), None);
+}

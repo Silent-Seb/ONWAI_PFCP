@@ -946,6 +946,19 @@ impl Ie for TraceInformation {
         lv(w, &self.list_of_interfaces)?;
         lv(w, &self.collection_entity_address)
     }
+
+    fn validate(&self) -> Result<(), IeError> {
+        // MCC and MNC "as in TS 24.008 clause 10.5.1.4": digits 0 to 9; only the third MNC digit may be the filler 1111 (a 2-digit MNC)
+        let b = self.plmn.0;
+        let digits = [b[0] & 0xf, b[0] >> 4, b[1] & 0xf, b[2] & 0xf, b[2] >> 4];
+        if digits.iter().any(|&d| d > 9) || (b[1] >> 4 > 9 && b[1] >> 4 != 0xf) {
+            return Err(IeError::invalid(
+                "Trace Information",
+                "the MCC and MNC are decimal digits (the third MNC digit may be the filler 1111)",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// APN/DNN (clause 8.2.117): the full APN or DNN, Network Identifier and Operator Identifier, in DNS label form (TS 23.003 clause 9.1;
@@ -984,6 +997,13 @@ impl Ie for ApnDnn {
     fn encode_value(&self, w: &mut Writer) -> Result<(), IeError> {
         w.put_bytes(&self.0);
         Ok(())
+    }
+
+    /// "The encoding the APN/DNN field follows TS 23.003 clause 9.1": a sequence of labels, each with its length octet.
+    fn validate(&self) -> Result<(), IeError> {
+        Fqdn::from_wire(&self.0).map(|_| ()).map_err(|_| {
+            IeError::invalid("APN/DNN", "not in the label form of TS 23.003 clause 9.1")
+        })
     }
 }
 
