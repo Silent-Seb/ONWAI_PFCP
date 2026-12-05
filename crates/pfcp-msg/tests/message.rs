@@ -678,3 +678,35 @@ fn inside_an_update_rule_a_grouped_ie_with_a_null_length_is_a_removal() {
         "{c:?}"
     );
 }
+
+#[test]
+fn a_malformed_repetition_inside_a_mandatory_group_is_ignored_too() {
+    // Session Establishment Request: Node ID, F-SEID, Create PDR (PDR ID, Precedence, a good PDI, then a second PDI whose Source
+    // Interface has a null length), Create FAR. Only the first PDI counts (clause 7.6.10), so the request is good.
+    let b = hex(concat!(
+        "21 32 00 5b  00 00 00 00 00 00 00 00  00 00 01 00  ",
+        "00 3c 00 05 00 0a 00 00 01  ",
+        "00 39 00 0d 02 00 00 00 00 00 00 00 01 0a 00 00 02  ",
+        "00 01 00 1f  00 38 00 02 00 01  00 1d 00 04 00 00 00 64  00 02 00 05 00 14 00 01 00  00 02 00 04 00 14 00 00  ",
+        "00 03 00 0e  00 6c 00 04 00 00 00 01  00 2c 00 02 02 00"
+    ));
+    let out = receive(&b, Interface::N4);
+    let d = delivered(only(out));
+    assert!(
+        d.findings.iter().any(|f| f.kind == FindingKind::Repeated),
+        "{:?}",
+        d.findings
+    );
+    // the same with the bad PDI first is a request with a malformed mandatory IE
+    let bad_first = hex(concat!(
+        "21 32 00 5b  00 00 00 00 00 00 00 00  00 00 01 00  ",
+        "00 3c 00 05 00 0a 00 00 01  ",
+        "00 39 00 0d 02 00 00 00 00 00 00 00 01 0a 00 00 02  ",
+        "00 01 00 1f  00 38 00 02 00 01  00 1d 00 04 00 00 00 64  00 02 00 04 00 14 00 00  00 02 00 05 00 14 00 01 00  ",
+        "00 03 00 0e  00 6c 00 04 00 00 00 01  00 2c 00 02 02 00"
+    ));
+    assert!(matches!(
+        only(receive(&bad_first, Interface::N4)),
+        Received::BadRequest(_)
+    ));
+}
