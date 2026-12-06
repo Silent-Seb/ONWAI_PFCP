@@ -928,6 +928,35 @@ fn a_rule_the_cp_function_provisions_has_no_predefined_id() {
     assert!(ok.encode_for(Interface::N4).is_ok());
 }
 
+#[test]
+fn duplication_requires_its_parameters_and_a_port_container_its_port() {
+    let missing = |message: u8, ies: Vec<RawIe>, i: Interface| {
+        pfcp_msg::check_message_ies(message, &ies, i)
+            .missing
+            .iter()
+            .filter(|m| m.cause == Cause::CONDITIONAL_IE_MISSING)
+            .map(|m| m.ie_type)
+            .collect::<Vec<_>>()
+    };
+    // a Create FAR (3) with FORW and DUPL: Duplicating Parameters (5) on Sxa/Sxb
+    let far = |extra: Vec<RawIe>, i: Interface| {
+        let mut inner = vec![raw(108, vec![0, 0, 0, 1]), raw(44, vec![0x12, 0])];
+        inner.extend(extra);
+        missing(50, vec![raw(3, tlv_of(&inner))], i)
+    };
+    let fwd = raw(4, tlv_of(&[raw(42, vec![1])]));
+    assert_eq!(far(vec![], Interface::Sxb), vec![5]);
+    assert!(far(vec![raw(5, tlv_of(&[raw(42, vec![1])]))], Interface::Sxb).is_empty());
+    assert!(far(vec![], Interface::N4).is_empty());
+    // the Create FAR table lists the Redundant Transmission Forwarding Parameters for no interface: nothing is required there
+    assert!(far(vec![fwd], Interface::N4).is_empty());
+    // the Port Management Information Container (202) of a TSC Management Information (199): the NW-TT Port Number (197)
+    let tsc = |inner: Vec<RawIe>| missing(52, vec![raw(199, tlv_of(&inner))], Interface::N4);
+    assert_eq!(tsc(vec![raw(202, vec![1])]), vec![197]);
+    assert!(tsc(vec![raw(202, vec![1]), raw(197, vec![0, 0, 0, 1])]).is_empty());
+    assert!(tsc(vec![]).is_empty());
+}
+
 fn raw(ie_type: u16, data: Vec<u8>) -> RawIe {
     RawIe {
         ie_type,

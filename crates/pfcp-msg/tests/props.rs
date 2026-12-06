@@ -95,8 +95,9 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
             _ if Some(f.ie_type) == needed => 1,
             _ if forced.contains(&f.ie_type) => 1,
             // the IEs that a trigger in the same group makes mandatory (RTP Header Extension ID, RTP Payload Type, the MBS parameters of
-            // an Apply Action of FSSM or MBSU, the Forwarding Policy of a Destination Interface of SGi-LAN / N6-LAN): always there
-            _ if [343, 344, 301, 302, 41].contains(&f.ie_type)
+            // an Apply Action of FSSM or MBSU, the Forwarding Policy of a Destination Interface of SGi-LAN / N6-LAN, the Duplicating Parameters of a DUPL, the NW-TT Port
+            // Number of a Port Management Information Container): always there
+            _ if [343, 344, 301, 302, 41, 5, 197].contains(&f.ie_type)
                 && f.presence != Presence::Optional =>
             {
                 1

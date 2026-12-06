@@ -128,6 +128,31 @@ const REQUIRES: &[(&str, Trigger, u16)] = &[
         Trigger::DestinationInterface(2),
         41,
     ),
+    // "Duplicating Parameters: shall be present when the Apply Action requests the packets to be duplicated" (Sxa, Sxb: the table gives
+    // the IE no interface else; the Redundant Transmission Forwarding Parameters of the Create FAR have none either, so a rule for the
+    // N4 "duplicated for redundant transmission" case would never apply)
+    (
+        "Create FAR",
+        Trigger::Bit(44, 0, 0x10),
+        <crate::DuplicatingParameters as crate::Member>::IE_TYPE,
+    ),
+    // "NW-TT Port Number: when PMIC IE is present, this IE shall contain the related NW-TT Port Number" (Tables 7.5.4.18-1, 7.5.4.18-2 and
+    // 7.5.8.x: the TSC Management Information IE of a modification request and response and of a report request)
+    (
+        "TSC Management Information IE within PFCP Session Modification Request",
+        Trigger::Present(<pfcp_ie::PortManagementInformationContainer as pfcp_ie::Ie>::TYPE),
+        <pfcp_ie::NwTtPortNumber as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "TSC Management Information IE within PFCP Session Modification Response",
+        Trigger::Present(<pfcp_ie::PortManagementInformationContainer as pfcp_ie::Ie>::TYPE),
+        <pfcp_ie::NwTtPortNumber as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "TSC Management Information IE within PFCP Session Report Request",
+        Trigger::Present(<pfcp_ie::PortManagementInformationContainer as pfcp_ie::Ie>::TYPE),
+        <pfcp_ie::NwTtPortNumber as pfcp_ie::Ie>::TYPE,
+    ),
     // the Node Report Type (101) of a Node Report Request: UPFR, UPRR, CKDR, GPQR, PURR, VSR, N6DR (Table 7.4.5.1.1-1)
     ("PFCP Node Report Request", Trigger::Bit(101, 0, 0x01), 102),
     ("PFCP Node Report Request", Trigger::Bit(101, 0, 0x02), 187),
@@ -324,7 +349,10 @@ fn check_fields(
         }
     }
     for &(group, trigger, needed) in REQUIRES {
-        if parent == group && triggered(trigger, ies) && !ies.iter().any(|ie| ie.ie_type == needed)
+        if parent == group
+            && triggered(trigger, ies)
+            && !ies.iter().any(|ie| ie.ie_type == needed)
+            && fields.iter().any(|f| f.ie_type == needed && f.applies(i))
         {
             c.missing.push(Missing {
                 ie_type: needed,
