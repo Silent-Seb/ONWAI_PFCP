@@ -50,11 +50,34 @@ const ID_ONLY_REMOVES: [(u16, u16); 2] = [
 /// excludes, the IE that is excluded). "When this IE [Extended Transport Level Marking] is present, the Transport Level Marking IE
 /// shall not be present" (Table 7.5.2.3-2 of the Forwarding Parameters). Conditions that need other state are not here (the steering
 /// mode is judged by `check_mar`).
-const EXCLUSIONS: [(&str, u16, u16); 2] = [
+const EXCLUSIONS: [(&str, u16, u16); 6] = [
     (
         "Forwarding Parameters",
         <crate::ExtendedTransportLevelMarking as crate::Member>::IE_TYPE,
         <pfcp_ie::TransportLevelMarking as pfcp_ie::Ie>::TYPE,
+    ),
+    // "This IE shall not be present if Traffic Endpoint ID is present" (Table 7.5.2.2-2 of the PDI, also in the Update PDR): the
+    // Local F-TEID, the Local Ingress Tunnel, the Network Instance and the UE IP Address (the QFI only when the Traffic Endpoint has the
+    // QFIs, which needs state, and is not here)
+    (
+        "PDI",
+        <pfcp_ie::TrafficEndpointId as pfcp_ie::Ie>::TYPE,
+        <pfcp_ie::Fteid as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "PDI",
+        <pfcp_ie::TrafficEndpointId as pfcp_ie::Ie>::TYPE,
+        <pfcp_ie::LocalIngressTunnel as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "PDI",
+        <pfcp_ie::TrafficEndpointId as pfcp_ie::Ie>::TYPE,
+        <pfcp_ie::NetworkInstance as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "PDI",
+        <pfcp_ie::TrafficEndpointId as pfcp_ie::Ie>::TYPE,
+        <pfcp_ie::UeIpAddress as pfcp_ie::Ie>::TYPE,
     ),
     // "NOTE 2: The Threshold Values IE and the Steering Mode Indicator IE shall not be present together" (Table 7.5.2.8-1).
     (

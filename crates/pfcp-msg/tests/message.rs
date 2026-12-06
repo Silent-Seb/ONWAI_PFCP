@@ -1143,6 +1143,37 @@ fn the_forwarding_actions_of_a_mar_follow_its_steering_mode() {
 }
 
 #[test]
+fn a_pdi_with_a_traffic_endpoint_has_none_of_the_endpoint_ies() {
+    // "This IE shall not be present if Traffic Endpoint ID is present" (Table 7.5.2.2-2): Local F-TEID, Network Instance, UE IP address
+    let message = |pdi: Pdi| {
+        let mut req = minimal_session_establishment();
+        let mut pdr = CreatePdr::new(PdrId(1), pdi);
+        pdr.precedence = Some(Precedence(100));
+        req.create_pdr = vec![pdr];
+        Message::session(Seid(0), seq(5), Body::SessionEstablishmentRequest(req))
+    };
+    let mut pdi = Pdi::new(SourceInterface::ACCESS);
+    pdi.traffic_endpoint_id = vec![TrafficEndpointId(1)];
+    assert!(message(pdi.clone()).encode_for(Interface::N4).is_ok());
+    pdi.network_instance = Some(NetworkInstance::from_dotted("internet").unwrap());
+    pdi.ue_ip_address = vec![UeIpAddress::default()];
+    let Err(SendError::NotApplicable(findings)) = message(pdi.clone()).encode_for(Interface::N4)
+    else {
+        panic!("sent a Network Instance and a UE IP address with a Traffic Endpoint ID")
+    };
+    let mut types: Vec<_> = findings
+        .iter()
+        .inspect(|f| assert_eq!(f.kind, FindingKind::ExcludedBy(131)))
+        .map(|f| f.ie_type)
+        .collect();
+    types.sort();
+    assert_eq!(types, vec![22, 93]);
+    // without the Traffic Endpoint ID they are fine
+    pdi.traffic_endpoint_id.clear();
+    assert!(message(pdi).encode_for(Interface::N4).is_ok());
+}
+
+#[test]
 fn a_rule_the_cp_function_provisions_has_no_predefined_id() {
     // "Create/Update FAR/URR/QER IE(s) that shares the same ID shall not be present" for a predefined ID, bit 8 set (clause 5.2.1)
     let mut req = minimal_session_establishment();
