@@ -1175,11 +1175,25 @@ fn a_trigger_in_a_group_requires_its_companion_ie() {
         inner.extend(extra);
         missing_in(3, inner, 50, vec![])
     };
-    assert_eq!(far([0, 0x08], vec![]), vec![301]);
-    assert_eq!(far([0, 0x10], vec![]), vec![302]);
-    assert_eq!(far([0, 0x18], vec![]), vec![301, 302]);
-    assert!(far([2, 0], vec![]).is_empty());
-    assert!(far([0, 0x08], vec![raw(301, vec![])]).is_empty());
+    // the MBS parameters apply on N4mb only, where a Create FAR of a request is checked for them
+    let mbs = |apply: [u8; 2], extra: Vec<RawIe>| {
+        let mut inner = vec![raw(108, vec![0, 0, 0, 1]), raw(44, apply.to_vec())];
+        inner.extend(extra);
+        pfcp_msg::check_message_ies(50, &[raw(3, tlv_of(&inner))], Interface::N4mb)
+            .missing
+            .iter()
+            .filter(|m| m.cause == Cause::CONDITIONAL_IE_MISSING)
+            .map(|m| m.ie_type)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(mbs([0, 0x08], vec![]), vec![301]);
+    assert_eq!(mbs([0, 0x10], vec![]), vec![302]);
+    assert_eq!(mbs([0, 0x18], vec![]), vec![301, 302]);
+    assert!(mbs([2, 0], vec![]).is_empty());
+    // (the empty group still lacks its own mandatory IEs, but no longer the group)
+    assert!(!mbs([0, 0x08], vec![raw(301, vec![])]).contains(&301));
+    // on N4 the IEs are not defined, so nothing is required
+    assert!(far([0, 0x08], vec![]).is_empty());
     // Forwarding Parameters: Destination Interface 2 is SGi-LAN / N6-LAN
     let fwd = |dest: u8, with_policy: bool| {
         let mut inner = vec![raw(42, vec![dest])];
