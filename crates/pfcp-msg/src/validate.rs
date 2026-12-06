@@ -87,13 +87,14 @@ const AT_LEAST_ONE_OF: [(&str, [u16; 2]); 2] = [
 enum Trigger {
     /// An IE of this type is in the group.
     Present(u16),
-    /// The Apply Action (type 44) has this bit: (octet index in the value, mask).
-    ApplyAction(usize, u8),
+    /// The IE of this type has a bit of this mask in the octet of this index of its value (a flag of the Apply Action, the Report Type or
+    /// the Node Report Type).
+    Bit(u16, usize, u8),
     /// The Destination Interface (type 42) has this value.
     DestinationInterface(u8),
 }
 
-const REQUIRES: [(&str, Trigger, u16); 5] = [
+const REQUIRES: &[(&str, Trigger, u16)] = &[
     (
         "RTP Header Extension Information",
         Trigger::Present(342),
@@ -102,12 +103,12 @@ const REQUIRES: [(&str, Trigger, u16); 5] = [
     ("RTP Payload Information", Trigger::Present(345), 344),
     (
         "Create FAR",
-        Trigger::ApplyAction(1, 0x08),
+        Trigger::Bit(44, 1, 0x08),
         <crate::MbsMulticastParameters as crate::Member>::IE_TYPE,
     ),
     (
         "Create FAR",
-        Trigger::ApplyAction(1, 0x10),
+        Trigger::Bit(44, 1, 0x10),
         <crate::AddMbsUnicastParameters as crate::Member>::IE_TYPE,
     ),
     (
@@ -115,14 +116,36 @@ const REQUIRES: [(&str, Trigger, u16); 5] = [
         Trigger::DestinationInterface(2),
         41,
     ),
+    // the Node Report Type (101) of a Node Report Request: UPFR, UPRR, CKDR, GPQR, PURR, VSR, N6DR (Table 7.4.5.1.1-1)
+    ("PFCP Node Report Request", Trigger::Bit(101, 0, 0x01), 102),
+    ("PFCP Node Report Request", Trigger::Bit(101, 0, 0x02), 187),
+    ("PFCP Node Report Request", Trigger::Bit(101, 0, 0x04), 205),
+    ("PFCP Node Report Request", Trigger::Bit(101, 0, 0x08), 239),
+    ("PFCP Node Report Request", Trigger::Bit(101, 0, 0x10), 315),
+    ("PFCP Node Report Request", Trigger::Bit(101, 0, 0x20), 320),
+    ("PFCP Node Report Request", Trigger::Bit(101, 0, 0x40), 356),
+    // the Report Type (39) of a Session Report Request: DLDR, USAR, ERIR, TMIR, SESR (Table 7.5.8.1-1)
+    ("PFCP Session Report Request", Trigger::Bit(39, 0, 0x01), 83),
+    ("PFCP Session Report Request", Trigger::Bit(39, 0, 0x02), 80),
+    ("PFCP Session Report Request", Trigger::Bit(39, 0, 0x04), 99),
+    (
+        "PFCP Session Report Request",
+        Trigger::Bit(39, 0, 0x10),
+        201,
+    ),
+    (
+        "PFCP Session Report Request",
+        Trigger::Bit(39, 0, 0x20),
+        214,
+    ),
 ];
 
 fn triggered(t: Trigger, ies: &[RawIe]) -> bool {
     match t {
         Trigger::Present(ty) => ies.iter().any(|ie| ie.ie_type == ty),
-        Trigger::ApplyAction(i, mask) => ies
+        Trigger::Bit(ty, i, mask) => ies
             .iter()
-            .any(|ie| ie.ie_type == 44 && ie.data.get(i).is_some_and(|b| b & mask != 0)),
+            .any(|ie| ie.ie_type == ty && ie.data.get(i).is_some_and(|b| b & mask != 0)),
         Trigger::DestinationInterface(v) => ies
             .iter()
             .any(|ie| ie.ie_type == 42 && ie.data.first().is_some_and(|b| b & 0x0f == v)),
@@ -275,7 +298,7 @@ fn check_fields(
             });
         }
     }
-    for &(group, trigger, needed) in &REQUIRES {
+    for &(group, trigger, needed) in REQUIRES {
         if parent == group && triggered(trigger, ies) && !ies.iter().any(|ie| ie.ie_type == needed)
         {
             c.missing.push(Missing {

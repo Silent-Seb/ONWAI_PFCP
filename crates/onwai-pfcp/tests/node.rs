@@ -11,6 +11,21 @@ use onwai_pfcp::msg::{
 };
 use onwai_pfcp::*;
 
+/// A Node Report Request with a user plane path failure report: the UPFR flag needs the report (Table 7.4.5.1.1-1).
+fn path_failure_report(node: NodeId) -> NodeReportRequest {
+    let mut report = NodeReportRequest::new(node, NodeReportType::new().with(NodeReportType::UPFR));
+    let mut failure = onwai_pfcp::msg::UserPlanePathFailureReport::new();
+    failure.remote_gtp_u_peer.push(RemoteGtpuPeer {
+        ipv4: Some("192.0.2.9".parse().unwrap()),
+        ipv6: None,
+        destination_interface: None,
+        network_instance: None,
+        recovery_timestamp: None,
+    });
+    report.user_plane_path_failure_report = Some(failure);
+    report
+}
+
 fn addr(n: u8) -> SocketAddr {
     SocketAddr::new(IpAddr::from([127, 0, 0, n]), 8805)
 }
@@ -707,8 +722,7 @@ fn node_report_and_session_set_deletion_are_answered_by_the_application() {
     cp.take();
     up.take();
     // UP -> CP: a user plane path failure report
-    let mut report =
-        NodeReportRequest::new(node_id(2), NodeReportType::new().with(NodeReportType::UPFR));
+    let mut report = path_failure_report(node_id(2));
     let mut failure = onwai_pfcp::msg::UserPlanePathFailureReport::new();
     failure.remote_gtp_u_peer.push(RemoteGtpuPeer {
         ipv4: Some("192.0.2.9".parse().unwrap()),
@@ -783,10 +797,7 @@ fn messages_in_the_wrong_direction_or_without_an_association_are_refused() {
     // a Node Report Request sent to a UP function makes no sense (clause 7.6.5): dropped, not answered
     let nr = Message::node(
         SeqNo::new(1).unwrap(),
-        Body::NodeReportRequest(NodeReportRequest::new(
-            node_id(1),
-            NodeReportType::new().with(NodeReportType::UPFR),
-        )),
+        Body::NodeReportRequest(path_failure_report(node_id(1))),
     )
     .encode()
     .unwrap();
@@ -962,8 +973,7 @@ fn open_node_report(now: Instant) -> (Peer, Peer, RequestId) {
     let (mut cp, mut up) = pair(now);
     cp.take();
     up.take();
-    let report =
-        NodeReportRequest::new(node_id(2), NodeReportType::new().with(NodeReportType::UPFR));
+    let report = path_failure_report(node_id(2));
     up.node.send_node_report(now, cp.addr.ip(), report).unwrap();
     settle(now, &mut cp, &mut up);
     let id = find(&cp.take(), |e| match e {
@@ -1891,10 +1901,7 @@ fn a_cp_function_sends_its_smf_set_in_the_association_setup_messages() {
 fn node_report_datagram(seq: u32) -> Vec<u8> {
     Message::node(
         SeqNo::new(seq).unwrap(),
-        Body::NodeReportRequest(NodeReportRequest::new(
-            node_id(2),
-            NodeReportType::new().with(NodeReportType::UPFR),
-        )),
+        Body::NodeReportRequest(path_failure_report(node_id(2))),
     )
     .encode()
     .unwrap()
@@ -2003,11 +2010,7 @@ fn a_response_is_kept_at_least_as_long_as_our_own_retransmissions_last() {
     setup_from(now, &mut cp, &mut up);
     cp.take();
     up.node
-        .send_node_report(
-            now,
-            cp.addr.ip(),
-            NodeReportRequest::new(node_id(2), NodeReportType::new().with(NodeReportType::UPFR)),
-        )
+        .send_node_report(now, cp.addr.ip(), path_failure_report(node_id(2)))
         .unwrap();
     settle(now, &mut cp, &mut up);
     let id = find(&cp.take(), |e| match e {

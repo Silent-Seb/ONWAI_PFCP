@@ -916,7 +916,7 @@ fn a_group_that_needs_one_of_two_conditional_ies_reports_neither_as_missing() {
         inner.extend(extra);
         let ies = [
             raw(NodeId::TYPE, hex("00 c0 00 02 01")),
-            raw(NodeReportType::TYPE, vec![0x01]),
+            raw(NodeReportType::TYPE, vec![0x40]), // N6DR
             raw(356, tlv_of(&inner)),
         ];
         pfcp_msg::check_message_ies(12, &ies, Interface::N4)
@@ -1141,4 +1141,59 @@ fn a_trigger_in_a_group_requires_its_companion_ie() {
     assert_eq!(rtp(340, 342, 343, true), 0);
     assert_eq!(rtp(341, 345, 344, false), 1);
     assert_eq!(rtp(341, 345, 344, true), 0);
+}
+
+/// Table 7.4.5.1.1-1 and Table 7.5.8.1-1: the Node Report Type and the Report Type flags announce the reports that shall be there.
+#[test]
+fn a_report_type_flag_requires_its_report() {
+    let node_report = |flags: u8, present: &[u16]| {
+        let mut ies = vec![
+            raw(NodeId::TYPE, hex("00 c0 00 02 01")),
+            raw(NodeReportType::TYPE, vec![flags]),
+        ];
+        ies.extend(present.iter().map(|&t| raw(t, vec![])));
+        pfcp_msg::check_message_ies(12, &ies, Interface::N4)
+            .missing
+            .iter()
+            .filter(|m| m.cause == Cause::CONDITIONAL_IE_MISSING)
+            .map(|m| m.ie_type)
+            .collect::<Vec<_>>()
+    };
+    // UPFR, UPRR, CKDR, GPQR, PURR, VSR
+    for (flag, report) in [
+        (0x01, 102),
+        (0x02, 187),
+        (0x04, 205),
+        (0x08, 239),
+        (0x10, 315),
+        (0x20, 320),
+    ] {
+        assert_eq!(node_report(flag, &[]), vec![report], "flag {flag:#x}");
+        assert!(
+            !node_report(flag, &[report]).contains(&report),
+            "flag {flag:#x}"
+        );
+    }
+    assert_eq!(node_report(0x03, &[]), vec![102, 187]);
+    let session_report = |flags: u8, present: &[u16]| {
+        let mut ies = vec![raw(ReportType::TYPE, vec![flags])];
+        ies.extend(present.iter().map(|&t| raw(t, vec![])));
+        pfcp_msg::check_message_ies(56, &ies, Interface::N4)
+            .missing
+            .iter()
+            .filter(|m| m.cause == Cause::CONDITIONAL_IE_MISSING)
+            .map(|m| m.ie_type)
+            .collect::<Vec<_>>()
+    };
+    // DLDR, USAR, ERIR, TMIR, SESR
+    for (flag, report) in [(0x01, 83), (0x02, 80), (0x04, 99), (0x10, 201), (0x20, 214)] {
+        assert_eq!(session_report(flag, &[]), vec![report], "flag {flag:#x}");
+        assert!(
+            !session_report(flag, &[report]).contains(&report),
+            "flag {flag:#x}"
+        );
+    }
+    // UPIR and UISR name no report of their own
+    assert!(session_report(0x08, &[]).is_empty());
+    assert!(session_report(0x40, &[]).is_empty());
 }

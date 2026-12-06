@@ -51,12 +51,49 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
             fields.iter().any(|f| f.ie_type == a) && fields.iter().any(|f| f.ie_type == b)
         })
         .map(|(a, _)| a);
+    // Tables 7.4.5.1.1-1 and 7.5.8.1-1: the Node Report Type (101) and the Report Type (39) announce reports that shall be there, so all
+    // the reports of the interface are written and the flags are those of all of them: (the flags IE, (the report, its flag) ...)
+    let announced: &[(u16, &[(u16, u8)])] = &[
+        (
+            101,
+            &[
+                (102, 0x01),
+                (187, 0x02),
+                (205, 0x04),
+                (239, 0x08),
+                (315, 0x10),
+                (320, 0x20),
+                (356, 0x40),
+            ],
+        ),
+        (
+            39,
+            &[(83, 0x01), (80, 0x02), (99, 0x04), (201, 0x10), (214, 0x20)],
+        ),
+    ];
+    let flags_of = |flags_type: u16, reports: &[(u16, u8)]| -> Option<u8> {
+        fields
+            .iter()
+            .any(|f| f.ie_type == flags_type && f.applies(i))
+            .then(|| {
+                reports
+                    .iter()
+                    .filter(|(r, _)| fields.iter().any(|f| f.ie_type == *r && f.applies(i)))
+                    .fold(0u8, |a, (_, bit)| a | bit)
+            })
+    };
+    let forced: Vec<u16> = announced
+        .iter()
+        .filter(|&&(flags, reports)| flags_of(flags, reports).is_some())
+        .flat_map(|&(_, reports)| reports.iter().map(|&(r, _)| r))
+        .collect();
     for f in fields
         .iter()
         .filter(|f| f.applies(i) && Some(f.ie_type) != left_out)
     {
         let times = match (f.presence, dice.next() % 4) {
             _ if Some(f.ie_type) == needed => 1,
+            _ if forced.contains(&f.ie_type) => 1,
             // the IEs that a trigger in the same group makes mandatory (RTP Header Extension ID, RTP Payload Type, the MBS parameters of
             // an Apply Action of FSSM or MBSU, the Forwarding Policy of a Destination Interface of SGi-LAN / N6-LAN): always there
             _ if [343, 344, 301, 302, 41].contains(&f.ie_type)
@@ -71,6 +108,12 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
             (_, 3) => 0,
             _ => 1,
         };
+        if let Some(&(_, reports)) = announced.iter().find(|&&(t, _)| t == f.ie_type) {
+            if let Some(flags) = flags_of(f.ie_type, reports) {
+                tlv(f.ie_type, &[flags], out);
+            }
+            continue;
+        }
         for _ in 0..times {
             if f.grouped {
                 let Some(g) = GROUPED.iter().find(|g| g.ie_type == f.ie_type) else {

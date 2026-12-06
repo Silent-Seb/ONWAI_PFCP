@@ -8,9 +8,27 @@ use onwai_pfcp::msg::ie::*;
 use onwai_pfcp::msg::wire::{Priority, Seid, SeqNo};
 use onwai_pfcp::msg::{
     ApplicationIdPfds, Body, Interface, Message, PfdContext, PfdManagementRequest, Received,
-    SessionDeletionRequest, SessionDeletionResponse, SessionReportRequest, receive,
+    SessionDeletionRequest, SessionDeletionResponse, receive,
 };
 use onwai_pfcp::*;
+
+/// A Node Report Request with a user plane path failure report: the UPFR flag needs the report (Table 7.4.5.1.1-1).
+fn path_failure_report(node: NodeId) -> onwai_pfcp::msg::NodeReportRequest {
+    let mut report = onwai_pfcp::msg::NodeReportRequest::new(
+        node,
+        NodeReportType::new().with(NodeReportType::UPFR),
+    );
+    let mut failure = onwai_pfcp::msg::UserPlanePathFailureReport::new();
+    failure.remote_gtp_u_peer.push(RemoteGtpuPeer {
+        ipv4: Some("192.0.2.9".parse().unwrap()),
+        ipv6: None,
+        destination_interface: None,
+        network_instance: None,
+        recovery_timestamp: None,
+    });
+    report.user_plane_path_failure_report = Some(failure);
+    report
+}
 
 fn addr(n: u8) -> SocketAddr {
     SocketAddr::new(IpAddr::from([127, 0, 0, n]), 8805)
@@ -119,8 +137,9 @@ fn delete_request(seid: u64) -> SessionRequest {
 fn report_request() -> SessionRequest {
     SessionRequest::new(
         Seid(7),
-        Body::SessionReportRequest(SessionReportRequest::new(
-            ReportType::new().with(ReportType::USAR),
+        // a Downlink Data Report: the Report Type needs the report that it announces (Table 7.5.8.1-1)
+        Body::SessionReportRequest(onwai_pfcp::profile::fivegs::downlink_data_notification(
+            2, None,
         )),
     )
 }
@@ -304,10 +323,7 @@ fn a_retransmission_of_a_request_the_application_has_not_answered_is_dropped() {
         .send_node_report(
             t0,
             cp.addr.ip(),
-            onwai_pfcp::msg::NodeReportRequest::new(
-                NodeId::Ipv4([127, 0, 0, 2].into()),
-                NodeReportType::new().with(NodeReportType::UPFR),
-            ),
+            path_failure_report(NodeId::Ipv4([127, 0, 0, 2].into())),
         )
         .unwrap();
     let request = up.flush().pop().unwrap();

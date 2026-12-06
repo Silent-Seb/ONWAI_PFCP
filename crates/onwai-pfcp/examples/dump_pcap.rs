@@ -20,6 +20,21 @@ use onwai_pfcp::msg::{
 use onwai_pfcp::profile::{Tunnel, fivegs, rules};
 use onwai_pfcp::{Class, Config, Event, Node, Output, Role, SessionIds, SessionRequest};
 
+/// A Node Report Request with a user plane path failure report: the UPFR flag needs the report (Table 7.4.5.1.1-1).
+fn path_failure_report(node: NodeId) -> NodeReportRequest {
+    let mut report = NodeReportRequest::new(node, NodeReportType::new().with(NodeReportType::UPFR));
+    let mut failure = onwai_pfcp::msg::UserPlanePathFailureReport::new();
+    failure.remote_gtp_u_peer.push(RemoteGtpuPeer {
+        ipv4: Some("192.0.2.9".parse().unwrap()),
+        ipv6: None,
+        destination_interface: None,
+        network_instance: None,
+        recovery_timestamp: None,
+    });
+    report.user_plane_path_failure_report = Some(failure);
+    report
+}
+
 struct Frame {
     at: Duration,
     from: SocketAddr,
@@ -411,10 +426,7 @@ fn main() -> std::io::Result<()> {
         .send_node_report(
             net.now,
             net.cp.addr.ip(),
-            NodeReportRequest::new(
-                NodeId::Ipv4(Ipv4Addr::new(192, 0, 2, 2)),
-                NodeReportType::new().with(NodeReportType::UPFR),
-            ),
+            path_failure_report(NodeId::Ipv4(Ipv4Addr::new(192, 0, 2, 2))),
         )
         .unwrap();
     net.settle();

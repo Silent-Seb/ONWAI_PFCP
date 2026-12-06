@@ -194,6 +194,11 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
   Payload Type with the Payload Format, the MBS Multicast / Add MBS Unicast Parameters of a Create FAR with Apply Action FSSM / MBSU and the Forwarding Policy
   with a Destination Interface of SGi-LAN / N6-LAN are now reported missing (Cause 67), at receipt and when sending. New
   `OuterHeaderCreation::low_layer_ssm_and_c_teid()` (description 6/3); the N4mb MBS example now carries the MBS Multicast Parameters it needs.
+- **Report flags need their reports (Tables 7.4.5.1.1-1, 7.5.8.1-1):** a Node Report Request whose Node Report Type announces a user plane path
+  failure / recovery, clock drift, GTP-U path QoS, peer restart, vendor-specific or N6 delay report, and a Session Report Request whose Report Type announces a
+  downlink data, usage, error indication, TSC management or session report, is reported as missing that report (Cause 67), when received and when sent.
+  The committed own capture `sim_n4.txt` was regenerated from the current `dump_pcap` (it was older than the association setup IEs it now carries, and
+  its Node Report had the UPFR flag without the report).
 - **Simulators, arguments:** `smf_sim`, `upf_sim`, `sgwc_sim` and `sgwu_sim` took `--help` (or any wrong argument) for an address and died with a panic and a backtrace hint. They now print their usage and exit 0 for `--help` / `-h` and 2 for an argument that is not a socket address or port.
 - **Examples `decode_capture`, `dump_pcap`, `fuzz_seeds`:** a missing argument, an unreadable file or a missing interface ended in a panic; they print a one-line message and exit 2 (1 for an unreadable file).
 - **`decode_capture` on a damaged file:** an odd or non-hex payload, a line without ` | ` or an unknown interface panicked and lost the rest of the capture; the line is now reported with its number and skipped (exit 1 at the end), and `SxaSxb` is accepted as an interface name.
