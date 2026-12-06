@@ -1216,6 +1216,64 @@ fn the_smf_names_one_n6_delay_measurement_protocol() {
 }
 
 #[test]
+fn the_removals_by_null_length_outside_the_update_groups_are_not_errors() {
+    // clause 5.15 / 5.15A: a Trace Information, or a UE Level Measurements Configuration, with a null length in the PFCP Session
+    // Modification Request stops the trace / the UE level measurement; clause 5.24.2: a null length Redundant Transmission Detection
+    // Parameters in the PDI of an Update PDR removes the local F-TEID for redundant transmission
+    let header = |len: usize| {
+        let mut v = vec![0x21, 52];
+        v.extend_from_slice(&(len as u16 + 12).to_be_bytes());
+        v.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0]);
+        v
+    };
+    let wire = |body: Vec<u8>| {
+        let mut b = header(body.len());
+        b.extend(body);
+        b
+    };
+    let mut body = tlv(TraceInformation::TYPE, &[]);
+    body.extend(tlv(UeLevelMeasurementsConfiguration::TYPE, &[]));
+    let b = wire(body);
+    let d = delivered(only(receive(&b, Interface::N4)));
+    assert_eq!(
+        d.findings
+            .iter()
+            .map(|f| (f.ie_type, f.kind.clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            (152, FindingKind::NullLength),
+            (353, FindingKind::NullLength)
+        ],
+    );
+    assert_eq!(d.message.encode().unwrap(), b, "kept as it came");
+    // a null length PDI > Redundant Transmission Parameters inside an Update PDR is a removal: nothing is missing
+    let mut pdi = tlv(SourceInterface::TYPE, &[0]);
+    pdi.extend(tlv(255, &[]));
+    let mut pdr = tlv(PdrId::TYPE, &[0, 1]);
+    pdr.extend(tlv(2, &pdi));
+    let b = wire(tlv(9, &pdr));
+    let d = delivered(only(receive(&b, Interface::N4)));
+    assert_eq!(d.message.encode().unwrap(), b, "kept as it came");
+    // and an empty Trace Information elsewhere is still malformed
+    let mut req = minimal_session_establishment();
+    req.create_pdr[0].precedence = Some(Precedence(100));
+    let mut ies = Message::session(Seid(0), seq(5), Body::SessionEstablishmentRequest(req))
+        .encode()
+        .unwrap();
+    ies.extend(tlv(TraceInformation::TYPE, &[]));
+    let len = (ies.len() - 4) as u16;
+    ies[2..4].copy_from_slice(&len.to_be_bytes());
+    let d = delivered(only(receive(&ies, Interface::N4)));
+    assert!(
+        d.findings
+            .iter()
+            .any(|f| f.ie_type == 152 && matches!(f.kind, FindingKind::Malformed(_))),
+        "{:?}",
+        d.findings
+    );
+}
+
+#[test]
 fn a_rule_the_cp_function_provisions_has_no_predefined_id() {
     // "Create/Update FAR/URR/QER IE(s) that shares the same ID shall not be present" for a predefined ID, bit 8 set (clause 5.2.1)
     let mut req = minimal_session_establishment();

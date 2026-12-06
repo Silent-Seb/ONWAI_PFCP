@@ -33,6 +33,14 @@ const NULL_LENGTH_REMOVES: [u16; 4] = [
     <crate::RedundantTransmissionForwardingParameters as crate::Member>::IE_TYPE,
 ];
 
+/// The Redundant Transmission Parameters of the PDI with a null length remove the local F-TEID for redundant transmission: "request the
+/// UPF to remove the local F-TEID for redundant transmission by updating the PDI or the Traffic Endpoint in UL PDR with a null length
+/// Redundant Transmission Detection Parameters IE" (clause 5.24.2). The PDI is one table for the Create PDR and the Update PDR, so a
+/// null length one in a Create PDR is let through too (it provisions nothing).
+pub(crate) fn is_null_length_in_pdi(parent: &str, ie_type: u16) -> bool {
+    parent == "PDI" && ie_type == <crate::RedundantTransmissionParameters as crate::Member>::IE_TYPE
+}
+
 /// The grouped IEs that are removed by providing an instance with only its ID, as (the IE type of the group, the IE type of its ID):
 /// the N6 Delay Measurement Control Information (clause 5.33.8.2) and the Header Handling Reporting Control Info (clause 5.41.2).
 const ID_ONLY_REMOVES: [(u16, u16); 2] = [
@@ -633,7 +641,9 @@ fn check_fields(
                 // inside an Update rule of a PFCP Session Modification Request every IE is removed that way (clause 5.2.1: "updating the Rule
                 // including the IEs to be removed with a null length")
                 if ie.data.is_empty()
-                    && (NULL_LENGTH_REMOVES.contains(&f.ie_type) || parent.starts_with("Update "))
+                    && (NULL_LENGTH_REMOVES.contains(&f.ie_type)
+                        || parent.starts_with("Update ")
+                        || is_null_length_in_pdi(parent, f.ie_type))
                 {
                     continue;
                 }

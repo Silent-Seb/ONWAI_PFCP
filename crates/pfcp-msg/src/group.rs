@@ -129,6 +129,15 @@ impl From<pfcp_wire::WireError> for MsgError {
     }
 }
 
+/// The IEs of the PFCP Session Modification Request itself (not of an "Update ..." group) that the specification removes with a null
+/// length: the Trace Information ("a Trace Information with a null length indicates that the trace session shall be deactivated", clause
+/// 5.15) and the UE Level Measurements Configuration (clause 5.15A: "to stop the UE level measurement while continuing the trace
+/// session"). An empty one is a removal, not a malformed IE.
+const NULL_LENGTH_IN_MODIFICATION: [u16; 2] = [
+    <pfcp_ie::TraceInformation as Ie>::TYPE,
+    <pfcp_ie::UeLevelMeasurementsConfiguration as Ie>::TYPE,
+];
+
 /// Sorts the IEs of one body into fields while decoding.
 #[derive(Debug)]
 pub struct Slots<'a> {
@@ -175,7 +184,12 @@ impl<'a> Slots<'a> {
     /// What to report for the IE at `i` that did not decode: an IE with no content inside an "Update ..." grouped IE is a removal
     /// (clauses 5.2.1, 5.6.3), anything else is malformed.
     fn failure(&self, i: usize, e: MsgError) -> FindingKind {
-        if self.ies[i].data.is_empty() && self.parent.starts_with("Update ") {
+        if self.ies[i].data.is_empty()
+            && (self.parent.starts_with("Update ")
+                || crate::validate::is_null_length_in_pdi(self.parent, self.ies[i].ie_type)
+                || (self.parent == "PFCP Session Modification Request"
+                    && NULL_LENGTH_IN_MODIFICATION.contains(&self.ies[i].ie_type)))
+        {
             return FindingKind::NullLength;
         }
         FindingKind::Malformed(match e.kind {
