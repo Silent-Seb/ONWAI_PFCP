@@ -1018,3 +1018,68 @@ fn a_rejection_carries_only_the_cause() {
             .any(|f| f.kind == FindingKind::InRejection)
     );
 }
+
+/// The conditional IEs of a response that the Cause alone decides are checked when sending: the UP F-SEID with success, the Offending IE
+/// with a missing or faulty IE, the Failed Rule ID with a rule failure, the Partial Failure Information with a partial acceptance.
+#[test]
+fn conditional_ies_that_the_cause_decides_are_checked_when_sending() {
+    let node = NodeId::Ipv4("10.0.0.2".parse().unwrap());
+    let send = |resp: SessionEstablishmentResponse| {
+        Message::session(Seid(1), seq(9), Body::SessionEstablishmentResponse(resp))
+            .encode_for(Interface::N4)
+    };
+    let missing = |r: Result<Vec<u8>, SendError>| match r {
+        Err(SendError::Missing(m)) => m.iter().map(|m| m.ie_type).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    let fseid = Fseid {
+        seid: Seid(7),
+        ipv4: Some("10.0.0.2".parse().unwrap()),
+        ipv6: None,
+    };
+    // success without the UP F-SEID
+    let mut r = SessionEstablishmentResponse::new(node.clone(), Cause::REQUEST_ACCEPTED);
+    assert_eq!(missing(send(r.clone())), vec![57]);
+    r.up_f_seid = Some(fseid);
+    assert!(send(r).is_ok());
+    // faulty or missing IEs name the offender
+    for c in [
+        Cause::MANDATORY_IE_MISSING,
+        Cause::CONDITIONAL_IE_MISSING,
+        Cause::INVALID_LENGTH,
+        Cause::MANDATORY_IE_INCORRECT,
+    ] {
+        let mut r = SessionEstablishmentResponse::new(node.clone(), c);
+        assert_eq!(missing(send(r.clone())), vec![40], "{c:?}");
+        r.offending = Some(OffendingIe(56));
+        assert!(send(r).is_ok(), "{c:?}");
+    }
+    // a rule failure names the rule; other rejections need nothing
+    let mut r =
+        SessionEstablishmentResponse::new(node.clone(), Cause::RULE_CREATION_MODIFICATION_FAILURE);
+    assert_eq!(missing(send(r.clone())), vec![114]);
+    r.failed_rule_id = Some(FailedRuleId(RuleId::Pdr(PdrId(1))));
+    assert!(send(r).is_ok());
+    assert!(
+        send(SessionEstablishmentResponse::new(
+            node.clone(),
+            Cause::NO_RESOURCES_AVAILABLE
+        ))
+        .is_ok()
+    );
+    // a partial acceptance carries the failures
+    let mut r = SessionEstablishmentResponse::new(node, Cause::REQUEST_PARTIALLY_ACCEPTED);
+    r.up_f_seid = Some(Fseid {
+        seid: Seid(7),
+        ipv4: Some("10.0.0.2".parse().unwrap()),
+        ipv6: None,
+    });
+    assert_eq!(missing(send(r)), vec![272]);
+    // the F-SEID of another response is the CP F-SEID, not governed by this rule
+    let ok = Message::session(
+        Seid(1),
+        seq(9),
+        Body::SessionReportResponse(SessionReportResponse::new(Cause::REQUEST_ACCEPTED)),
+    );
+    assert!(ok.encode_for(Interface::N4).is_ok());
+}

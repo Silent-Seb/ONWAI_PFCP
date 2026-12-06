@@ -167,7 +167,8 @@ impl Message {
     }
 
     /// Like [`Message::encode`], but refuses a message that `interface` does not have, that lacks a mandatory IE of that interface or
-    /// that carries an IE that interface does not define. Conditional IEs are not checked (their conditions need state).
+    /// that carries an IE that interface does not define. Conditional IEs are not checked (their conditions need state), except those a
+    /// response's Cause alone decides (see [`crate::check_cause_conditions`]).
     pub fn encode_for(&self, interface: Interface) -> Result<Vec<u8>, SendError> {
         let t = self.message_type();
         if !MessageType(t).applies(interface) {
@@ -176,7 +177,11 @@ impl Message {
                 interface,
             });
         }
-        let c = self.check(interface).map_err(SendError::Encode)?;
+        let ies = self.ies().map_err(SendError::Encode)?;
+        let mut c = check_message_ies(t, &ies, interface);
+        // the conditional IEs that depend on the Cause alone (UP F-SEID with success, Offending IE with a missing or faulty IE, ...)
+        c.missing
+            .extend(crate::check_cause_conditions(t, &ies, interface));
         if !c.missing.is_empty() {
             return Err(SendError::Missing(c.missing));
         }

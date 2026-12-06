@@ -753,6 +753,14 @@ fn a_partial_acceptance_needs_the_psucc_feature_of_the_cp_function() {
         let upf_ids = SessionIds::from_establishment_request(Seid(0x2001), r);
         let mut resp =
             SessionEstablishmentResponse::new(node(2), Cause::REQUEST_PARTIALLY_ACCEPTED);
+        let mut failure = pfcp_msg::PartialFailureInformation::new();
+        failure.failed_rule_id = Some(FailedRuleId(RuleId::Pdr(PdrId(2))));
+        failure.failure_cause = Some(Cause::NO_RESOURCES_AVAILABLE);
+        failure.offending_information = vec![OffendingIeInformation {
+            ie_type: 85,
+            value: vec![1],
+        }];
+        resp.partial_failure_information.push(failure);
         resp.up_f_seid = Some(Fseid {
             seid: upf_ids.local,
             ipv4: Some("127.0.0.2".parse().unwrap()),
@@ -777,6 +785,8 @@ fn a_partial_acceptance_needs_the_psucc_feature_of_the_cp_function() {
             resp.cause = Cause::RULE_CREATION_MODIFICATION_FAILURE;
             // a rejection carries the Cause only (clause 7.2.3.2): the UP F-SEID belongs to an acceptance
             resp.up_f_seid = None;
+            resp.partial_failure_information.clear();
+            resp.failed_rule_id = Some(FailedRuleId(RuleId::Pdr(PdrId(1))));
             upf.node
                 .respond_session(
                     id,

@@ -187,6 +187,9 @@ project is pre-alpha and not published to crates.io (`publish = false`), so ther
 - **Rejections carry only the Cause (clause 7.2.3.2):** a response whose Cause rejects the request and that carries any other IE than the Node ID,
   Offending IE and (session related) Load/Overload Control Information and Failed Rule ID is refused by `encode_for` and reported as `FindingKind::InRejection`
   on receipt; IEs the table makes mandatory stay allowed. The UP F-SEID of a rejected Session Establishment Response in a test was the example.
+- **Conditional IEs the Cause decides (clause 7.5.3.1 and the response tables):** `encode_for` refuses a response lacking the UP F-SEID with Cause 1
+  (Session Establishment Response), the Offending IE with Cause 66 to 69, the Failed Rule ID with Cause 73 and the (PFD) Partial Failure Information with
+  Cause 3; `check_cause_conditions` is the function. A received response without them is still delivered (the other conditional IEs need state).
 - **Simulators, arguments:** `smf_sim`, `upf_sim`, `sgwc_sim` and `sgwu_sim` took `--help` (or any wrong argument) for an address and died with a panic and a backtrace hint. They now print their usage and exit 0 for `--help` / `-h` and 2 for an argument that is not a socket address or port.
 - **Examples `decode_capture`, `dump_pcap`, `fuzz_seeds`:** a missing argument, an unreadable file or a missing interface ended in a panic; they print a one-line message and exit 2 (1 for an unreadable file).
 - **`decode_capture` on a damaged file:** an odd or non-hex payload, a line without ` | ` or an unknown interface panicked and lost the rest of the capture; the line is now reported with its number and skipped (exit 1 at the end), and `SxaSxb` is accepted as an interface name.

@@ -107,6 +107,58 @@ pub fn check_message_ies(message_type: u8, ies: &[RawIe], interface: Interface) 
     c
 }
 
+/// The conditional IEs of a response whose condition is the Cause alone, so that a stateless codec can check them when it sends:
+/// (the Causes, the IE) with the IE present in the message's table. "UP F-SEID: shall be present if the cause is set to Request accepted
+/// (success)" (Table 7.5.3.1-1); "Offending IE: shall be included if the rejection is due to a conditional or mandatory IE missing or
+/// faulty" (Causes 66 to 69); "Failed Rule ID: ... a rejection due to a rule creation or modification failure" (Cause 73); "Partial
+/// Failure Information" and "PFD Partial Failure Information: ... if the Cause IE indicates partial acceptance" (Cause 3).
+///
+/// The third value is the one message type the rule is for, `0` for any: the F-SEID IE type is also the CP F-SEID of other responses.
+const CAUSE_CONDITIONS: [(&[u8], u16, u8); 5] = [
+    (&[1], 57, 51),
+    (&[66, 67, 68, 69], 40, 0),
+    (&[73], 114, 0),
+    (&[3], 272, 0),
+    (&[3], 397, 0),
+];
+
+/// The IEs of the cause-decided table that a response lacks. Used when sending only: a received response without them is still usable, and
+/// the other conditional IEs need state, so [`check_message_ies`] does not report them.
+pub fn check_cause_conditions(
+    message_type: u8,
+    ies: &[RawIe],
+    interface: Interface,
+) -> Vec<Missing> {
+    let Some((_, fields)) = message_fields(message_type) else {
+        return Vec::new();
+    };
+    if crate::is_request(message_type) {
+        return Vec::new();
+    }
+    let Some(cause) = ies
+        .iter()
+        .find(|ie| ie.ie_type == Cause::TYPE)
+        .and_then(|ie| Cause::decode_value(&ie.data).ok())
+    else {
+        return Vec::new();
+    };
+    CAUSE_CONDITIONS
+        .iter()
+        .filter(|(causes, ie_type, only)| {
+            causes.contains(&cause.0)
+                && (*only == 0 || *only == message_type)
+                && fields
+                    .iter()
+                    .any(|f| f.ie_type == *ie_type && f.applies(interface))
+                && !ies.iter().any(|ie| ie.ie_type == *ie_type)
+        })
+        .map(|&(_, ie_type, _)| Missing {
+            ie_type,
+            cause: Cause::CONDITIONAL_IE_MISSING,
+        })
+        .collect()
+}
+
 /// Clause 7.2.3.2: a response that rejects the request carries the Cause and nothing else but the Node ID, the Offending IE and, in a
 /// session related message, the Load Control Information, Overload Control Information and Failed Rule ID. IEs that the table makes
 /// mandatory (a Recovery Time Stamp, say) are left alone: the typed message needs them.

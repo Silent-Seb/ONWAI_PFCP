@@ -35,4 +35,4 @@ pub use message::{BadRequest, Message, SendError, encode_bundle, is_request, is_
 pub use pfcp_ie as ie;
 pub use pfcp_wire as wire;
 pub use receive::{BadResponse, Delivered, Discard, Note, Received, RejectedResponse, receive};
-pub use validate::{Check, Missing, check_message_ies};
+pub use validate::{Check, Missing, check_cause_conditions, check_message_ies};
