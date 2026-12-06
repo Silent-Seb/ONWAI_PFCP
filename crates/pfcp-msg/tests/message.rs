@@ -542,11 +542,16 @@ fn every_message_type_goes_through_receive_and_encode_unchanged() {
                 "{name} on {}: not byte-identical",
                 i.name()
             );
-            // every field is filled here: the IEs that are not on the interface, and the Transport Level Marking next to its excluder
+            // every field is filled here: the IEs that are not on the interface, the Transport Level Marking next to its excluder, and
+            // the Weights and Priorities of a Create MAR that has all of them
             assert!(
                 d.findings.iter().all(|f| matches!(
                     f.kind,
-                    FindingKind::NotOnThisInterface(_) | FindingKind::ExcludedBy(_)
+                    FindingKind::NotOnThisInterface(_)
+                        | FindingKind::ExcludedBy(_)
+                        | FindingKind::PriorityNotForSteeringMode
+                        | FindingKind::PriorityNotDifferent
+                        | FindingKind::WeightsNotHundred
                 )),
                 "{name}: {:?}",
                 d.findings
@@ -1001,6 +1006,112 @@ fn a_mar_keeps_its_thresholds_and_its_mode_indicator_apart_and_its_transport_mod
             kind: FindingKind::ExcludedBy(171),
         }]
     );
+}
+
+#[test]
+fn the_forwarding_actions_of_a_mar_follow_its_steering_mode() {
+    // Table 7.5.2.8-2: the Weight "shall be present if steering mode is set to Load Balancing" and the Weights "need to sum up to 100";
+    // the Priority "shall be present" for Active-Standby and Priority-based and has the values the mode allows, "different values" for
+    // the two accesses (NOTE 2), for Redundant only if both carry it
+    let afai = |weight: Option<u8>, priority: Option<Priority>| {
+        let mut a = ThreeGppAccessForwardingActionInformation::new();
+        a.far_id = Some(FarId(1));
+        a.weight = weight.map(Weight);
+        a.priority = priority;
+        a
+    };
+    let non = |weight: Option<u8>, priority: Option<Priority>| {
+        let mut a = NonThreeGppAccessForwardingActionInformation::new();
+        a.far_id = Some(FarId(2));
+        a.weight = weight.map(Weight);
+        a.priority = priority;
+        a
+    };
+    let check = |mode: SteeringMode,
+                 g: Option<ThreeGppAccessForwardingActionInformation>,
+                 n: Option<NonThreeGppAccessForwardingActionInformation>| {
+        let mut m = CreateMar::new();
+        m.mar_id = Some(MarId(1));
+        m.steering_functionality = Some(SteeringFunctionality::ATSSS_LL);
+        m.steering_mode = Some(mode);
+        m.three_gpp_access_forwarding_action_information = g;
+        m.non_three_gpp_access_forwarding_action_information = n;
+        let mut req = minimal_session_establishment();
+        req.create_pdr[0].precedence = Some(Precedence(100));
+        req.create_mar = vec![m];
+        let message = Message::session(Seid(0), seq(5), Body::SessionEstablishmentRequest(req));
+        match message.encode_for(Interface::N4) {
+            Ok(_) => (Vec::new(), Vec::new()),
+            Err(SendError::NotApplicable(f)) => (f, Vec::new()),
+            Err(SendError::Missing(m)) => (Vec::new(), m),
+            Err(e) => panic!("{e:?}"),
+        }
+    };
+    let kinds = |f: Vec<Finding>| f.into_iter().map(|f| f.kind).collect::<Vec<_>>();
+    // Load Balancing: weights 70 + 30 are fine, 70 + 20 are not, a missing weight is a missing IE
+    let (f, m) = check(
+        SteeringMode::LOAD_BALANCING,
+        Some(afai(Some(70), None)),
+        Some(non(Some(30), None)),
+    );
+    assert!(f.is_empty() && m.is_empty(), "{f:?} {m:?}");
+    let (f, _) = check(
+        SteeringMode::LOAD_BALANCING,
+        Some(afai(Some(70), None)),
+        Some(non(Some(20), None)),
+    );
+    assert_eq!(kinds(f), vec![FindingKind::WeightsNotHundred]);
+    let (_, m) = check(
+        SteeringMode::LOAD_BALANCING,
+        Some(afai(Some(100), None)),
+        Some(non(None, None)),
+    );
+    assert_eq!(m.iter().map(|m| m.ie_type).collect::<Vec<_>>(), vec![173]);
+    // Active-Standby: a Priority is needed, of the three values, and different
+    let (f, m) = check(
+        SteeringMode::ACTIVE_STANDBY,
+        Some(afai(None, Some(Priority::ACTIVE))),
+        Some(non(None, Some(Priority::STANDBY))),
+    );
+    assert!(f.is_empty() && m.is_empty(), "{f:?} {m:?}");
+    let (_, m) = check(
+        SteeringMode::ACTIVE_STANDBY,
+        Some(afai(None, Some(Priority::ACTIVE))),
+        Some(non(None, None)),
+    );
+    assert_eq!(m.iter().map(|m| m.ie_type).collect::<Vec<_>>(), vec![174]);
+    let (f, _) = check(
+        SteeringMode::ACTIVE_STANDBY,
+        Some(afai(None, Some(Priority::HIGH))),
+        Some(non(None, Some(Priority::STANDBY))),
+    );
+    assert_eq!(kinds(f), vec![FindingKind::PriorityNotForSteeringMode]);
+    let (f, _) = check(
+        SteeringMode::PRIORITY_BASED,
+        Some(afai(None, Some(Priority::HIGH))),
+        Some(non(None, Some(Priority::HIGH))),
+    );
+    assert_eq!(kinds(f), vec![FindingKind::PriorityNotDifferent]);
+    // Redundant: the Priority is optional, but of Primary / Secondary when present
+    let (f, m) = check(
+        SteeringMode::REDUNDANT,
+        Some(afai(None, None)),
+        Some(non(None, None)),
+    );
+    assert!(f.is_empty() && m.is_empty(), "{f:?} {m:?}");
+    let (f, _) = check(
+        SteeringMode::REDUNDANT,
+        Some(afai(None, Some(Priority::PRIMARY))),
+        Some(non(None, Some(Priority::ACTIVE))),
+    );
+    assert_eq!(kinds(f), vec![FindingKind::PriorityNotForSteeringMode]);
+    // one access alone is judged by the mode, not against the other
+    let (f, m) = check(
+        SteeringMode::PRIORITY_BASED,
+        Some(afai(None, Some(Priority::LOW))),
+        None,
+    );
+    assert!(f.is_empty() && m.is_empty(), "{f:?} {m:?}");
 }
 
 #[test]

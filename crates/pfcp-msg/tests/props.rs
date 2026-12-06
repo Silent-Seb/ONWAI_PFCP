@@ -40,6 +40,14 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
         } else {
             None
         };
+    // Table 7.5.2.8-2: the Priority of the Forwarding Action Information depends on the Steering Mode of the Create MAR, which is
+    // fixed to Smallest Delay below, so the Priority (174) is left out wherever the Weight (173) is
+    let left_out3 =
+        if fields.iter().any(|f| f.ie_type == 173) && fields.iter().any(|f| f.ie_type == 174) {
+            Some(174)
+        } else {
+            None
+        };
     let left_out =
         if fields.iter().any(|f| f.ie_type == 383) && fields.iter().any(|f| f.ie_type == 30) {
             Some(if dice.next().is_multiple_of(2) {
@@ -94,10 +102,12 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
         .filter(|&&(flags, reports)| flags_of(flags, reports).is_some())
         .flat_map(|&(_, reports)| reports.iter().map(|&(r, _)| r))
         .collect();
-    for f in fields
-        .iter()
-        .filter(|f| f.applies(i) && Some(f.ie_type) != left_out && Some(f.ie_type) != left_out2)
-    {
+    for f in fields.iter().filter(|f| {
+        f.applies(i)
+            && Some(f.ie_type) != left_out
+            && Some(f.ie_type) != left_out2
+            && Some(f.ie_type) != left_out3
+    }) {
         let times = match (f.presence, dice.next() % 4) {
             _ if Some(f.ie_type) == needed => 1,
             _ if forced.contains(&f.ie_type) => 1,
@@ -133,6 +143,9 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
                 let mut inner = Vec::new();
                 ies_of(g.fields, i, dice, depth - 1, &mut inner);
                 tlv(f.ie_type, &inner, out);
+            } else if f.ie_type == 172 && fields.iter().any(|g| g.ie_type == 166) {
+                // the Steering Mode of a Create MAR: Smallest Delay, which asks nothing of the Weight and the Priority
+                tlv(172, &[1], out);
             } else if f.ie_type == 171 && fields.iter().any(|g| g.ie_type == 333) {
                 // the Transport Mode (333) is there, which only an MPQUIC functionality allows (Table 7.5.2.8-1): MPQUIC-UDP
                 tlv(171, &[2], out);

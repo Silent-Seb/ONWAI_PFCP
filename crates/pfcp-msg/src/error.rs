@@ -96,6 +96,16 @@ pub enum FindingKind {
     /// the traffic handling policies by including predefined FAR/URR/QER ID(s), i.e. where bit 8 is set to "1", then Create/Update
     /// FAR/URR/QER IE(s) that shares the same ID shall not be present." It is reported, not removed.
     PredefinedIdInRule,
+    /// A Priority of a Forwarding Action Information of a Create MAR that its Steering Mode does not allow (Table 7.5.2.8-2, NOTE 2:
+    /// "Active", "Standby" or "No Standby" for Active-Standby, "High" or "Low" for Priority-based, "Primary" or "Secondary" for
+    /// Redundant).
+    PriorityNotForSteeringMode,
+    /// The Priority of the 3GPP and of the Non-3GPP Access Forwarding Action Information of a Create MAR is the same (Table 7.5.2.8-2,
+    /// NOTE 2: "shall set different values"; for the Redundant mode only if both carry the Priority IE).
+    PriorityNotDifferent,
+    /// The Weights of the Forwarding Action Informations of a Create MAR with the Load Balancing mode do not sum up to 100 (Table
+    /// 7.5.2.8-2, NOTE 1: "need to sum up to 100"). Reported on the Create MAR.
+    WeightsNotHundred,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

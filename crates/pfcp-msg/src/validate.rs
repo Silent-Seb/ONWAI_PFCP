@@ -48,8 +48,8 @@ const ID_ONLY_REMOVES: [(u16, u16); 2] = [
 
 /// Pairs of IEs of one grouped IE of which the specification forbids the second when the first is there: (the group, the IE that
 /// excludes, the IE that is excluded). "When this IE [Extended Transport Level Marking] is present, the Transport Level Marking IE
-/// shall not be present" (Table 7.5.2.3-2 of the Forwarding Parameters). Conditions that need other state (such as the steering mode)
-/// are not here.
+/// shall not be present" (Table 7.5.2.3-2 of the Forwarding Parameters). Conditions that need other state are not here (the steering
+/// mode is judged by `check_mar`).
 const EXCLUSIONS: [(&str, u16, u16); 2] = [
     (
         "Forwarding Parameters",
@@ -372,6 +372,98 @@ fn check_rejection(
     }
 }
 
+/// The rules of Table 7.5.2.8-2 / -3 (the Forwarding Action Information of a Create MAR) that need the Steering Mode of the MAR: the
+/// Weight "shall be present if steering mode is set to Load Balancing" and the Weights "need to sum up to 100" (NOTE 1); the Priority
+/// "shall be present if the steering mode is set to Active-Standby or Priority-based", has the values the mode allows, and is different
+/// for the two accesses (NOTE 2). Without a Steering Mode in the MAR nothing is judged.
+fn check_mar(ies: &[RawIe], c: &mut Check) {
+    const AFAI: [(u16, &str); 2] = [
+        (166, "3GPP Access Forwarding Action Information"),
+        (167, "Non-3GPP Access Forwarding Action Information"),
+    ];
+    const WEIGHT: u16 = 173;
+    const PRIORITY: u16 = 174;
+    let Some(mode) = ies
+        .iter()
+        .find(|ie| ie.ie_type == 172)
+        .and_then(|ie| ie.data.first())
+        .map(|b| b & 0x0f)
+    else {
+        return;
+    };
+    // (the parent, the Weight, the Priority) of each access that is provisioned
+    let mut accesses = Vec::new();
+    for &(ty, name) in &AFAI {
+        let Some(ie) = ies.iter().find(|ie| ie.ie_type == ty) else {
+            continue;
+        };
+        let Ok(inner) = parse_ies(&ie.data) else {
+            continue;
+        };
+        let first = |t: u16| {
+            inner
+                .iter()
+                .find(|x| x.ie_type == t)
+                .map(|x| x.data.first().copied().unwrap_or(0))
+        };
+        accesses.push((name, first(WEIGHT), first(PRIORITY).map(|p| p & 0x0f)));
+    }
+    let miss = |c: &mut Check, ie_type| {
+        let m = Missing {
+            ie_type,
+            cause: Cause::CONDITIONAL_IE_MISSING,
+        };
+        if !c.missing.contains(&m) {
+            c.missing.push(m);
+        }
+    };
+    let allowed: &[u8] = match mode {
+        0 => &[0, 1, 2],
+        3 => &[3, 4],
+        4 => &[5, 6],
+        _ => &[],
+    };
+    for &(name, weight, priority) in &accesses {
+        if mode == 2 && weight.is_none() {
+            miss(c, WEIGHT);
+        }
+        if matches!(mode, 0 | 3) && priority.is_none() {
+            miss(c, PRIORITY);
+        }
+        if priority.is_some_and(|p| !allowed.is_empty() && !allowed.contains(&p)) {
+            c.findings.push(Finding {
+                parent: name,
+                ie_type: PRIORITY,
+                kind: FindingKind::PriorityNotForSteeringMode,
+            });
+        }
+    }
+    if let [(_, _, Some(a)), (_, _, Some(b))] = accesses[..]
+        && a == b
+    {
+        c.findings.push(Finding {
+            parent: AFAI[1].1,
+            ie_type: PRIORITY,
+            kind: FindingKind::PriorityNotDifferent,
+        });
+    }
+    if mode == 2
+        && !accesses.is_empty()
+        && accesses.iter().all(|a| a.1.is_some())
+        && accesses
+            .iter()
+            .map(|a| u32::from(a.1.unwrap_or(0)))
+            .sum::<u32>()
+            != 100
+    {
+        c.findings.push(Finding {
+            parent: "Create MAR",
+            ie_type: WEIGHT,
+            kind: FindingKind::WeightsNotHundred,
+        });
+    }
+}
+
 fn check_fields(
     parent: &'static str,
     fields: &'static [FieldSpec],
@@ -391,6 +483,9 @@ fn check_fields(
                 kind: FindingKind::ExcludedBy(excluding),
             });
         }
+    }
+    if parent == "Create MAR" {
+        check_mar(ies, c);
     }
     for &(group, ie, decider, values) in &ONLY_WITH_VALUE {
         if parent == group
