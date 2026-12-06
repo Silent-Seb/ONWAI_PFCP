@@ -29,6 +29,12 @@ from docx_text import blocks  # noqa: E402
 
 # The spec leaves a presence cell blank; the comment of the row ("This IE shall be present if ...") makes it Conditional.
 PRESENCE_FIXES = {("7.5.4.1-1", "RAT Type"): "C"}
+# The Appl. columns of a row that contradict the specification itself: Table 7.5.2.3-1 (Create FAR) marks the Redundant Transmission
+# Forwarding Parameters for no interface, while its comment says "This IE shall be present when the Apply Action requests the packets
+# to be duplicated for redundant transmission and the Forwarding Parameters IE is included", clause 5.2.3.1 ("by setting the DFRT flag and
+# by provisioning the Redundant Transmission Forwarding Parameters IE") says the CP function provisions it, and the Update FAR table
+# (7.5.4.3-1) has it on N4. The interfaces named here are set to applicable.
+APPL_FIXES = {("7.5.2.3-1", "Redundant Transmission Forwarding Parameters"): ["n4"]}
 IFACES = ["sxa", "sxb", "sxc", "n4", "n4mb"]
 # phrases of the "Condition / Comment" column that say the IE may occur several times in the same parent
 MULTI = re.compile(
@@ -128,6 +134,8 @@ def parse_ie_table(caption, rows, anomalies):
         except ValueError as e:
             anomalies.append((table["id"], f"{e} in row {name!r}"))
             continue
+        for k in APPL_FIXES.get((table["id"], name), []):
+            appl[k] = True
         note = re.findall(r"\(NOTE\s*(\d+)\)", comment)
         table["rows"].append({"name": name, "p": p, "cont": cont, "ie_type": c[8], "appl": appl,
                               "see": sorted(set(re.findall(r"Table (7\.[\d.]+-\d+)", comment))),

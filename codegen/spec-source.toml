@@ -12,5 +12,5 @@ sha256 = "2f0fe3a9cf744ffb5a7f3e170f29238ddbca9a2ea5419da815def531db163ed1"
 [model]  # SHA-256 of the committed files in specs/model/
 "message_types.json" = "14ef044c87ee7fd29ef82a5be5c4eefdb7fd1c3916d99de65f5bc161c10eeb94"
 "ie_types.json" = "cc3854fda029aa80edacc6d17dd7a2132575ea00ba637fccd107a4bb07a82c3c"
-"tables.json" = "b806baf2411aae948cf7cca4a3c1a22cbc02eb73460ec4f30238ac1aa49beed6"
+"tables.json" = "fe15f0defbc33aa24eae19a17a40526b589842a7287de2b0d6a06a72687d4f07"
 "features.json" = "135f9681e1014b5af3a8babd7a4ec6af131462ea727b2453d7639db3394b79b2"

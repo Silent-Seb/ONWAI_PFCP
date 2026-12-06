@@ -22,6 +22,9 @@ Rows and how they are read:
 - **`cont`** marks a continuation line of the previous row (a vertically merged cell: the same IE with a different presence for other
   interfaces, e.g. the N4mb-only source IP address). **`appl`** of a flags IE listed per flag is "applicable" if any line is X.
 - **`same_as`** on a table: "Same IEs and requirements as defined in Table x" (Update/Create Non-3GPP Access Forwarding Action Information).
+- **Applicability fixes** (`APPL_FIXES` in the tool): Table 7.5.2.3-1 (Create FAR) marks the Redundant Transmission Forwarding Parameters for no interface, against
+  its own comment, clause 5.2.3.1 and the Update FAR table (N4); the model has it on N4. It is the only row of a PFCP message table with no interface, apart
+  from the two Data Network Access Identifier rows, which the text says are N16a only ("shall not be sent over N4").
 - Presence cell blank in the spec: `RAT Type` in Table 7.5.4.1-1 is taken as C (`PRESENCE_FIXES`).
 
 Quirks of the specification that the tool absorbs (and that the generator must not trip over):

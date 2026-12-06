@@ -453,7 +453,7 @@ pub struct CreateFar {
     pub duplicating_parameters: Vec<DuplicatingParameters>,
     /// BAR ID (O; Sxa, N4).
     pub bar_id: Option<BarId>,
-    /// Redundant Transmission Forwarding Parameters (C; none).
+    /// Redundant Transmission Forwarding Parameters (C; N4).
     pub redundant_transmission_forwarding_parameters: Option<RedundantTransmissionForwardingParameters>,
     /// MBS Multicast Parameters (C; N4mb).
     pub mbs_multicast_parameters: Option<MbsMulticastParameters>,
@@ -488,7 +488,7 @@ impl Grouped for CreateFar {
         FieldSpec { field: "forwarding_parameters", name: "Forwarding Parameters", ie_type: 4, presence: Presence::Conditional, multi: false, appl: [true, true, true, true, false], grouped: true, required: false },
         FieldSpec { field: "duplicating_parameters", name: "Duplicating Parameters", ie_type: 5, presence: Presence::Conditional, multi: true, appl: [true, true, false, false, false], grouped: true, required: false },
         FieldSpec { field: "bar_id", name: "BAR ID", ie_type: 88, presence: Presence::Optional, multi: false, appl: [true, false, false, true, false], grouped: false, required: false },
-        FieldSpec { field: "redundant_transmission_forwarding_parameters", name: "Redundant Transmission Forwarding Parameters", ie_type: 270, presence: Presence::Conditional, multi: false, appl: [false, false, false, false, false], grouped: true, required: false },
+        FieldSpec { field: "redundant_transmission_forwarding_parameters", name: "Redundant Transmission Forwarding Parameters", ie_type: 270, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: true, required: false },
         FieldSpec { field: "mbs_multicast_parameters", name: "MBS Multicast Parameters", ie_type: 301, presence: Presence::Conditional, multi: false, appl: [false, false, false, false, true], grouped: true, required: false },
         FieldSpec { field: "add_mbs_unicast_parameters", name: "Add MBS Unicast Parameters", ie_type: 302, presence: Presence::Conditional, multi: true, appl: [false, false, false, false, true], grouped: true, required: false },
     ];

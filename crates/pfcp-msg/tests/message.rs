@@ -948,8 +948,16 @@ fn duplication_requires_its_parameters_and_a_port_container_its_port() {
     assert_eq!(far(vec![], Interface::Sxb), vec![5]);
     assert!(far(vec![raw(5, tlv_of(&[raw(42, vec![1])]))], Interface::Sxb).is_empty());
     assert!(far(vec![], Interface::N4).is_empty());
-    // the Create FAR table lists the Redundant Transmission Forwarding Parameters for no interface: nothing is required there
-    assert!(far(vec![fwd], Interface::N4).is_empty());
+    // DFRT (octet 5 bit 8) with the Forwarding Parameters: the Redundant Transmission Forwarding Parameters (270) on N4
+    let dfrt = |extra: Vec<RawIe>, i: Interface| {
+        let mut inner = vec![raw(108, vec![0, 0, 0, 1]), raw(44, vec![0x82, 0])];
+        inner.extend(extra);
+        missing(50, vec![raw(3, tlv_of(&inner))], i)
+    };
+    assert_eq!(dfrt(vec![fwd.clone()], Interface::N4), vec![270]);
+    assert!(dfrt(vec![], Interface::N4).is_empty());
+    // (the empty group still lacks its own mandatory IE, but no longer the group)
+    assert!(!dfrt(vec![fwd, raw(270, vec![])], Interface::N4).contains(&270));
     // the Port Management Information Container (202) of a TSC Management Information (199): the NW-TT Port Number (197)
     let tsc = |inner: Vec<RawIe>| missing(52, vec![raw(199, tlv_of(&inner))], Interface::N4);
     assert_eq!(tsc(vec![raw(202, vec![1])]), vec![197]);

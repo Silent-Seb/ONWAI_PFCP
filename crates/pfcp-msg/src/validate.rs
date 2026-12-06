@@ -92,6 +92,8 @@ enum Trigger {
     Bit(u16, usize, u8),
     /// The Destination Interface (type 42) has this value.
     DestinationInterface(u8),
+    /// Both of these are there.
+    Both(&'static Trigger, &'static Trigger),
 }
 
 /// The rules the CP function provisions (Create / Update) have a dynamic ID: with bit 8 of the ID set it names a rule predefined in the
@@ -128,13 +130,21 @@ const REQUIRES: &[(&str, Trigger, u16)] = &[
         Trigger::DestinationInterface(2),
         41,
     ),
-    // "Duplicating Parameters: shall be present when the Apply Action requests the packets to be duplicated" (Sxa, Sxb: the table gives
-    // the IE no interface else; the Redundant Transmission Forwarding Parameters of the Create FAR have none either, so a rule for the
-    // N4 "duplicated for redundant transmission" case would never apply)
+    // "Duplicating Parameters: shall be present when the Apply Action requests the packets to be duplicated" (DUPL; Sxa, Sxb) and
+    // "Redundant Transmission Forwarding Parameters: shall be present when the Apply Action requests the packets to be duplicated for
+    // redundant transmission and the Forwarding Parameters IE is included" (DFRT; N4). The IE is required only where the table applies it.
     (
         "Create FAR",
         Trigger::Bit(44, 0, 0x10),
         <crate::DuplicatingParameters as crate::Member>::IE_TYPE,
+    ),
+    (
+        "Create FAR",
+        Trigger::Both(
+            &Trigger::Bit(44, 0, 0x80),
+            &Trigger::Present(<crate::ForwardingParameters as crate::Member>::IE_TYPE),
+        ),
+        <crate::RedundantTransmissionForwardingParameters as crate::Member>::IE_TYPE,
     ),
     // "NW-TT Port Number: when PMIC IE is present, this IE shall contain the related NW-TT Port Number" (Tables 7.5.4.18-1, 7.5.4.18-2 and
     // 7.5.8.x: the TSC Management Information IE of a modification request and response and of a report request)
@@ -183,6 +193,7 @@ fn triggered(t: Trigger, ies: &[RawIe]) -> bool {
         Trigger::Bit(ty, i, mask) => ies
             .iter()
             .any(|ie| ie.ie_type == ty && ie.data.get(i).is_some_and(|b| b & mask != 0)),
+        Trigger::Both(a, b) => triggered(*a, ies) && triggered(*b, ies),
         Trigger::DestinationInterface(v) => ies
             .iter()
             .any(|ie| ie.ie_type == 42 && ie.data.first().is_some_and(|b| b & 0x0f == v)),
