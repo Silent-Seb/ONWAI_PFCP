@@ -775,6 +775,8 @@ fn a_partial_acceptance_needs_the_psucc_feature_of_the_cp_function() {
             );
             // the request stays open: the rejection can still be sent
             resp.cause = Cause::RULE_CREATION_MODIFICATION_FAILURE;
+            // a rejection carries the Cause only (clause 7.2.3.2): the UP F-SEID belongs to an acceptance
+            resp.up_f_seid = None;
             upf.node
                 .respond_session(
                     id,

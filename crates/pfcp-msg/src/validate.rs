@@ -2,7 +2,7 @@
 //! IEs do not belong on this interface. This works on the raw IE list, so it sees mandatory IEs that are `Option` fields of the
 //! generated types because they do not apply on every interface (e.g. Precedence is mandatory on N4 and absent on Sxa).
 
-use pfcp_ie::Cause;
+use pfcp_ie::{Cause, Ie};
 use pfcp_wire::{RawIe, parse_ies};
 
 use crate::{FieldSpec, Finding, FindingKind, GROUPED, Interface, MESSAGES, Presence};
@@ -102,8 +102,53 @@ pub fn check_message_ies(message_type: u8, ies: &[RawIe], interface: Interface) 
     let mut c = Check::default();
     if let Some((name, fields)) = message_fields(message_type) {
         check_fields(name, fields, ies, interface, true, &mut c);
+        check_rejection(message_type, name, fields, ies, interface, &mut c);
     }
     c
+}
+
+/// Clause 7.2.3.2: a response that rejects the request carries the Cause and nothing else but the Node ID, the Offending IE and, in a
+/// session related message, the Load Control Information, Overload Control Information and Failed Rule ID. IEs that the table makes
+/// mandatory (a Recovery Time Stamp, say) are left alone: the typed message needs them.
+fn check_rejection(
+    message_type: u8,
+    parent: &'static str,
+    fields: &'static [FieldSpec],
+    ies: &[RawIe],
+    i: Interface,
+    c: &mut Check,
+) {
+    let rejected = !crate::is_request(message_type)
+        && ies
+            .iter()
+            .find(|ie| ie.ie_type == Cause::TYPE)
+            .and_then(|ie| Cause::decode_value(&ie.data).ok())
+            .is_some_and(Cause::is_rejection);
+    if !rejected {
+        return;
+    }
+    let session = crate::is_session_related(message_type);
+    let allowed = |t: u16| {
+        t == Cause::TYPE
+            || t == pfcp_ie::NodeId::TYPE
+            || t == pfcp_ie::OffendingIe::TYPE
+            || (session
+                && (t == <crate::LoadControlInformation as crate::Member>::IE_TYPE
+                    || t == <crate::OverloadControlInformation as crate::Member>::IE_TYPE
+                    || t == pfcp_ie::FailedRuleId::TYPE))
+    };
+    for ie in ies {
+        let mandatory = fields.iter().any(|f| {
+            f.ie_type == ie.ie_type && f.presence == Presence::Mandatory && f.applies_everywhere(i)
+        });
+        if !allowed(ie.ie_type) && !mandatory {
+            c.findings.push(Finding {
+                parent,
+                ie_type: ie.ie_type,
+                kind: FindingKind::InRejection,
+            });
+        }
+    }
 }
 
 fn check_fields(

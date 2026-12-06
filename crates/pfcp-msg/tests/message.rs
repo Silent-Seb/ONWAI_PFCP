@@ -969,3 +969,52 @@ fn a_group_that_needs_one_of_two_conditional_ies_reports_neither_as_missing() {
         .is_empty()
     );
 }
+
+/// Clause 7.2.3.2: a response whose Cause rejects the request carries the Cause and, besides the Node ID and the Offending IE, only
+/// the Load Control Information, Overload Control Information and Failed Rule ID IEs. Anything else is refused when sending and
+/// reported when receiving; an acceptance may carry it.
+#[test]
+fn a_rejection_carries_only_the_cause() {
+    let node = NodeId::Ipv4("10.0.0.2".parse().unwrap());
+    let fseid = Fseid {
+        seid: Seid(7),
+        ipv4: Some("10.0.0.2".parse().unwrap()),
+        ipv6: None,
+    };
+    let send = |resp: SessionEstablishmentResponse| {
+        Message::session(Seid(1), seq(9), Body::SessionEstablishmentResponse(resp))
+            .encode_for(Interface::N4)
+    };
+    // an acceptance may carry the UP F-SEID
+    let mut ok = SessionEstablishmentResponse::new(node.clone(), Cause::REQUEST_ACCEPTED);
+    ok.up_f_seid = Some(fseid);
+    assert!(send(ok).is_ok());
+    // a rejection may carry the Offending IE, the Failed Rule ID, but not the UP F-SEID
+    let mut rej =
+        SessionEstablishmentResponse::new(node, Cause::RULE_CREATION_MODIFICATION_FAILURE);
+    rej.offending = Some(OffendingIe(56));
+    rej.failed_rule_id = Some(FailedRuleId(RuleId::Pdr(PdrId(3))));
+    assert!(send(rej.clone()).is_ok());
+    rej.up_f_seid = Some(fseid);
+    let Err(SendError::NotApplicable(findings)) = send(rej.clone()) else {
+        panic!("a rejection with an UP F-SEID was sent")
+    };
+    assert_eq!(
+        findings,
+        vec![Finding {
+            parent: "PFCP Session Establishment Response",
+            ie_type: 57,
+            kind: FindingKind::InRejection,
+        }]
+    );
+    // received: delivered with the finding
+    let bytes = Message::session(Seid(1), seq(9), Body::SessionEstablishmentResponse(rej))
+        .encode()
+        .unwrap();
+    let d = delivered(only(receive(&bytes, Interface::N4)));
+    assert!(
+        d.findings
+            .iter()
+            .any(|f| f.kind == FindingKind::InRejection)
+    );
+}
