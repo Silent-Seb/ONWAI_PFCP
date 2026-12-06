@@ -77,7 +77,7 @@ ONWAI_PFCP/
 ```
 
 **Design in four rules.** (1) The generator reads the *regular* tables of the specification (which IEs a message or grouped IE carries, M/C/O, repeatable or not, per-interface X marks, the
-IE type and message type tables) and emits the Rust types; the 284 leaf IEs (406 defined types, 122 of them grouped) with octet/bit layouts are written by hand because their tables vary too much to parse. (2) Anything not decoded
+IE type and message type tables) and emits the Rust types; the 284 leaf IEs (406 defined types, 121 of them grouped, and one placeholder, 381 "Can be used") with octet/bit layouts are written by hand because their tables vary too much to parse. (2) Anything not decoded
 is kept as a raw TLV and re-encoded byte-identical, so the library round-trips at every step of the plan. (3) The protocol core is sans-IO: it takes bytes and `Instant`s and returns actions, so every
 procedure and timer is tested deterministically; only `onwai-pfcp-udp` owns sockets and tasks. (4) Mandatory presence is a type-level fact where the interface makes it so; the rest is reported as findings.
 
