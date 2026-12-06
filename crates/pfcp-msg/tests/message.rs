@@ -885,6 +885,49 @@ fn an_extended_transport_level_marking_excludes_the_transport_level_marking() {
     );
 }
 
+#[test]
+fn a_rule_the_cp_function_provisions_has_no_predefined_id() {
+    // "Create/Update FAR/URR/QER IE(s) that shares the same ID shall not be present" for a predefined ID, bit 8 set (clause 5.2.1)
+    let mut req = minimal_session_establishment();
+    req.create_pdr[0].precedence = Some(Precedence(100));
+    req.create_far = vec![CreateFar::new(
+        FarId::predefined(7),
+        ApplyAction::new().with(ApplyAction::DROP),
+    )];
+    let message = Message::session(
+        Seid(0),
+        seq(5),
+        Body::SessionEstablishmentRequest(req.clone()),
+    );
+    let Err(SendError::NotApplicable(findings)) = message.encode_for(Interface::N4) else {
+        panic!("a Create FAR with a predefined FAR ID was sent")
+    };
+    assert_eq!(
+        findings,
+        vec![Finding {
+            parent: "Create FAR",
+            ie_type: 108,
+            kind: FindingKind::PredefinedIdInRule,
+        }]
+    );
+    let d = delivered(only(receive(&message.encode().unwrap(), Interface::N4)));
+    assert!(
+        d.findings
+            .iter()
+            .any(|f| f.kind == FindingKind::PredefinedIdInRule),
+        "{:?}",
+        d.findings
+    );
+    // a dynamic ID is fine, and the predefined one stays what a PDR refers to
+    req.create_far = vec![CreateFar::new(
+        FarId::dynamic(7),
+        ApplyAction::new().with(ApplyAction::DROP),
+    )];
+    req.create_pdr[0].far_id = Some(FarId::predefined(7));
+    let ok = Message::session(Seid(0), seq(5), Body::SessionEstablishmentRequest(req));
+    assert!(ok.encode_for(Interface::N4).is_ok());
+}
+
 fn raw(ie_type: u16, data: Vec<u8>) -> RawIe {
     RawIe {
         ie_type,

@@ -91,6 +91,10 @@ pub enum FindingKind {
     /// IE and (in session related messages) the Load Control Information, Overload Control Information and Failed Rule ID IEs. An IE the
     /// table makes mandatory stays allowed, since the typed message cannot leave it out. It is reported, not removed.
     InRejection,
+    /// A Create or Update FAR, URR or QER carries a predefined rule ID (bit 8 of the ID set). Clause 5.2.1: "If the CP function activates
+    /// the traffic handling policies by including predefined FAR/URR/QER ID(s), i.e. where bit 8 is set to "1", then Create/Update
+    /// FAR/URR/QER IE(s) that shares the same ID shall not be present." It is reported, not removed.
+    PredefinedIdInRule,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

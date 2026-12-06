@@ -94,6 +94,18 @@ enum Trigger {
     DestinationInterface(u8),
 }
 
+/// The rules the CP function provisions (Create / Update) have a dynamic ID: with bit 8 of the ID set it names a rule predefined in the
+/// UP function, and "Create/Update FAR/URR/QER IE(s) that shares the same ID shall not be present" (clause 5.2.1). (The group, the
+/// IE type of its ID.)
+const DYNAMIC_ID_ONLY: [(&str, u16); 6] = [
+    ("Create FAR", <pfcp_ie::FarId as pfcp_ie::Ie>::TYPE),
+    ("Update FAR", <pfcp_ie::FarId as pfcp_ie::Ie>::TYPE),
+    ("Create URR", <pfcp_ie::UrrId as pfcp_ie::Ie>::TYPE),
+    ("Update URR", <pfcp_ie::UrrId as pfcp_ie::Ie>::TYPE),
+    ("Create QER", <pfcp_ie::QerId as pfcp_ie::Ie>::TYPE),
+    ("Update QER", <pfcp_ie::QerId as pfcp_ie::Ie>::TYPE),
+];
+
 const REQUIRES: &[(&str, Trigger, u16)] = &[
     (
         "RTP Header Extension Information",
@@ -295,6 +307,19 @@ fn check_fields(
                 parent,
                 ie_type: excluded,
                 kind: FindingKind::ExcludedBy(excluding),
+            });
+        }
+    }
+    for &(group, id) in &DYNAMIC_ID_ONLY {
+        if parent == group
+            && ies
+                .iter()
+                .any(|ie| ie.ie_type == id && ie.data.first().is_some_and(|b| b & 0x80 != 0))
+        {
+            c.findings.push(Finding {
+                parent,
+                ie_type: id,
+                kind: FindingKind::PredefinedIdInRule,
             });
         }
     }
