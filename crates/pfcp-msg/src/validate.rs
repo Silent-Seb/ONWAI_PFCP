@@ -395,6 +395,19 @@ fn check_rejection(
     }
 }
 
+/// The groups in which the SMF sends the N6 Delay Measurement Protocols IE to indicate the protocol to use, with its type: "One and only
+/// one bit shall be set to "1" when this IE is used by the SMF to indicate the N6 delay measurement protocol to use" (clause 8.2.246).
+const ONE_PROTOCOL: [(&str, u16); 2] = [
+    (
+        "N6 Delay Measurement Control Information",
+        <pfcp_ie::N6DelayMeasurementProtocols as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "Protocol Specific Configuration Parameters",
+        <pfcp_ie::N6DelayMeasurementProtocols as pfcp_ie::Ie>::TYPE,
+    ),
+];
+
 /// The rules of Table 7.5.2.8-2 / -3 (the Forwarding Action Information of a Create MAR) that need the Steering Mode of the MAR: the
 /// Weight "shall be present if steering mode is set to Load Balancing" and the Weights "need to sum up to 100" (NOTE 1); the Priority
 /// "shall be present if the steering mode is set to Active-Standby or Priority-based", has the values the mode allows, and is different
@@ -520,6 +533,24 @@ fn check_fields(
     }
     if parent == "Create MAR" {
         check_mar(ies, c);
+    }
+    for &(group, ie_type) in &ONE_PROTOCOL {
+        if parent == group {
+            for ie in ies.iter().filter(|ie| ie.ie_type == ie_type) {
+                // the four protocol bits of octet 5; an IE too short for that is reported as malformed where it is decoded
+                if ie
+                    .data
+                    .first()
+                    .is_some_and(|b| (b & 0x0f).count_ones() != 1)
+                {
+                    c.findings.push(Finding {
+                        parent,
+                        ie_type,
+                        kind: FindingKind::NotOneProtocol,
+                    });
+                }
+            }
+        }
     }
     for &(group, ie, decider, values) in &ONLY_WITH_VALUE {
         if parent == group

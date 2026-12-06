@@ -103,6 +103,11 @@ pub enum FindingKind {
     /// The Priority of the 3GPP and of the Non-3GPP Access Forwarding Action Information of a Create MAR is the same (Table 7.5.2.8-2,
     /// NOTE 2: "shall set different values"; for the Redundant mode only if both carry the Priority IE).
     PriorityNotDifferent,
+    /// An N6 Delay Measurement Protocols IE the SMF sends to say which protocol to use has not exactly one protocol bit set (clause
+    /// 8.2.246: "One and only one bit shall be set to "1" when this IE is used by the SMF to indicate the N6 delay measurement protocol
+    /// to use"; several bits are for the UPF's list of supported protocols). Judged in the N6 Delay Measurement Control Information and
+    /// the Protocol Specific Configuration Parameters.
+    NotOneProtocol,
     /// The Threshold Values of a Create MAR with the Redundant mode carry both the RTT and the Packet Loss Rate (Table 7.5.2.8-1: "If
     /// the Steering Mode is Redundant, either a (maximum) RTT or a (maximum) Packet Loss Rate may be provided, but not both").
     ThresholdsNotOne,

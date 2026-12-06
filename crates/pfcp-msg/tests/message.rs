@@ -1174,6 +1174,48 @@ fn a_pdi_with_a_traffic_endpoint_has_none_of_the_endpoint_ies() {
 }
 
 #[test]
+fn the_smf_names_one_n6_delay_measurement_protocol() {
+    // "One and only one bit shall be set to "1" when this IE is used by the SMF to indicate the N6 delay measurement protocol to use"
+    // (clause 8.2.246); the UPF's own list (Association Setup Request) may have several
+    let protocols = |bits: u8| -> N6DelayMeasurementProtocols {
+        N6DelayMeasurementProtocols::decode_value(&[bits]).unwrap()
+    };
+    let control = |bits: u8| {
+        let mut c = N6DelayMeasurementControlInformation::new();
+        c.measurement_protocols = vec![protocols(bits)];
+        let mut req = AssociationUpdateRequest::new(node_id());
+        req.n6_delay_measurement_control_information = vec![c];
+        Message::node(seq(1), Body::AssociationUpdateRequest(req))
+            .check(Interface::N4)
+            .unwrap()
+    };
+    let judged = |bits: u8| {
+        let found: Vec<_> = control(bits)
+            .findings
+            .into_iter()
+            .filter(|f| f.kind == FindingKind::NotOneProtocol)
+            .collect();
+        found
+    };
+    assert!(judged(0b0001).is_empty()); // TWAMP
+    assert!(judged(0b0100).is_empty()); // STAMP
+    assert_eq!(judged(0b0101).len(), 1); // TWAMP and STAMP
+    assert_eq!(judged(0b0000).len(), 1); // none
+    // the UPF lists what it supports: several bits are fine
+    let mut setup = AssociationSetupRequest::new(node_id(), RecoveryTimeStamp(NtpTimestamp(1)));
+    setup.n6_delay_measurement_protocols = Some(protocols(0b0111));
+    let check = Message::node(seq(1), Body::AssociationSetupRequest(setup))
+        .check(Interface::N4)
+        .unwrap();
+    assert!(
+        check
+            .findings
+            .iter()
+            .all(|f| f.kind != FindingKind::NotOneProtocol)
+    );
+}
+
+#[test]
 fn a_rule_the_cp_function_provisions_has_no_predefined_id() {
     // "Create/Update FAR/URR/QER IE(s) that shares the same ID shall not be present" for a predefined ID, bit 8 set (clause 5.2.1)
     let mut req = minimal_session_establishment();
