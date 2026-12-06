@@ -2546,7 +2546,7 @@ pub struct SessionModificationResponse {
     /// Updated PDR (C, repeatable; Sxb, N4).
     pub updated_pdr: Vec<UpdatedPdr>,
     /// Packet Rate Status Report (C, repeatable; Sxb, N4).
-    pub packet_rate_status_report: Vec<PacketRateStatusReport>,
+    pub packet_rate_status_report: Vec<PacketRateStatusReportSessionModificationResponse>,
     /// Partial Failure Information (C, repeatable; Sxb, Sxc, N4, N4mb).
     pub partial_failure_information: Vec<PartialFailureInformation>,
     /// MBS Session N4 Information (C, repeatable; N4).
@@ -2603,7 +2603,7 @@ impl Grouped for SessionModificationResponse {
         FieldSpec { field: "tsc_management_information", name: "TSC Management Information IE within PFCP Session Modification Response", ie_type: 200, presence: Presence::Conditional, multi: true, appl: [false, false, false, true, false], grouped: true, required: false },
         FieldSpec { field: "atsss_control_parameters", name: "ATSSS Control Parameters", ie_type: 221, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: true, required: false },
         FieldSpec { field: "updated_pdr", name: "Updated PDR", ie_type: 256, presence: Presence::Conditional, multi: true, appl: [false, true, false, true, false], grouped: true, required: false },
-        FieldSpec { field: "packet_rate_status_report", name: "Packet Rate Status Report", ie_type: 252, presence: Presence::Conditional, multi: true, appl: [false, true, false, true, false], grouped: true, required: false },
+        FieldSpec { field: "packet_rate_status_report", name: "Packet Rate Status Report IE within PFCP Session Modification Response", ie_type: 264, presence: Presence::Conditional, multi: true, appl: [false, true, false, true, false], grouped: true, required: false },
         FieldSpec { field: "partial_failure_information", name: "Partial Failure Information", ie_type: 272, presence: Presence::Conditional, multi: true, appl: [false, true, true, true, true], grouped: true, required: false },
         FieldSpec { field: "mbs_session_n4_information", name: "MBS Session N4 Information", ie_type: 311, presence: Presence::Conditional, multi: true, appl: [false, false, false, true, false], grouped: true, required: false },
         FieldSpec { field: "tl_container", name: "TL-Container", ie_type: 336, presence: Presence::Conditional, multi: true, appl: [false, false, false, true, false], grouped: false, required: false },
@@ -2625,7 +2625,7 @@ impl Grouped for SessionModificationResponse {
             tsc_management_information: s.many::<TscManagementInformationSessionModificationResponse>(ctx),
             atsss_control_parameters: s.optional::<AtsssControlParameters>(ctx),
             updated_pdr: s.many::<UpdatedPdr>(ctx),
-            packet_rate_status_report: s.many::<PacketRateStatusReport>(ctx),
+            packet_rate_status_report: s.many::<PacketRateStatusReportSessionModificationResponse>(ctx),
             partial_failure_information: s.many::<PartialFailureInformation>(ctx),
             mbs_session_n4_information: s.many::<MbsSessionN4Information>(ctx),
             tl_container: s.many::<TlContainer>(ctx),

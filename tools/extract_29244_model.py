@@ -45,6 +45,11 @@ MULTI_FIXES = {
     ("7.5.4.2-1", "QER ID"),
     ("7.5.4.16-2", "URR ID"),
 }
+# A row whose label names one IE type but whose own grouped table has another: the Packet Rate Status Report row of the Session Modification
+# Response (Table 7.5.5.1-1) says just "Packet Rate Status Report", which is IE type 252 (Table 7.5.7.1-2, the Deletion Response), but its
+# grouped table 7.5.5.4-1 is "Packet Rate Status Report IE within PFCP Session Modification Response", IE Type = 264, and Table 8.1.2-1 has
+# that IE type with the same name. As for the Usage Report (78, 79, 80) the Modification Response has an IE type of its own.
+IE_FIXES = {("7.5.5.1-1", "Packet Rate Status Report"): 264}
 IFACES = ["sxa", "sxb", "sxc", "n4", "n4mb"]
 # phrases of the "Condition / Comment" column that say the IE may occur several times in the same parent
 MULTI = re.compile(
@@ -282,7 +287,7 @@ def extract(path):
             t["ie_name"] = res.names[t["ie_type"]]
     for t in tables:
         for r in t["rows"]:
-            r["ie"] = res.resolve(r["ie_type"], r["see"], t, r["name"])
+            r["ie"] = IE_FIXES.get((t["id"], r["name"])) or res.resolve(r["ie_type"], r["see"], t, r["name"])
     return msgs, ies, tables, anomalies, feats
 
 

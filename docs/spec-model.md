@@ -23,6 +23,8 @@ Rows and how they are read:
 - **`cont`** marks a continuation line of the previous row (a vertically merged cell: the same IE with a different presence for other
   interfaces, e.g. the N4mb-only source IP address). **`appl`** of a flags IE listed per flag is "applicable" if any line is X.
 - **`same_as`** on a table: "Same IEs and requirements as defined in Table x" (Update/Create Non-3GPP Access Forwarding Action Information).
+- **IE type fix** (`IE_FIXES`): the Packet Rate Status Report row of Table 7.5.5.1-1 (Session Modification Response) says just that, which is IE 252; its own grouped
+  table 7.5.5.4-1 is IE Type 264 "Packet Rate Status Report IE within PFCP Session Modification Response", and so is Table 8.1.2-1. The row is IE 264 (as the Usage Report has 78, 79 and 80).
 - **Applicability fixes** (`APPL_FIXES` in the tool): Table 7.5.2.3-1 (Create FAR) marks the Redundant Transmission Forwarding Parameters for no interface, against
   its own comment, clause 5.2.3.1 and the Update FAR table (N4); the model has it on N4. It is the only row of a PFCP message table with no interface, apart
   from the two Data Network Access Identifier rows, which the text says are N16a only ("shall not be sent over N4").

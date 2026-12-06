@@ -766,6 +766,33 @@ fn an_update_pdr_carries_a_list_of_urr_ids_and_qer_ids() {
     assert_eq!(regroup(&urr).additional_monitoring_time.len(), 2);
 }
 
+/// The Session Modification Response has an IE type of its own for the Packet Rate Status Report (264, Table 7.5.5.4-1 and Table 8.1.2-1),
+/// as it has for the Usage Report; 252 is the one of the Deletion Response and the Report Request.
+#[test]
+fn the_modification_response_has_its_own_packet_rate_status_report() {
+    let mut report = PacketRateStatusReportSessionModificationResponse::new();
+    report.qer_id = Some(QerId(1));
+    report.packet_rate_status = Some(PacketRateStatus {
+        remaining_uplink: Some(5),
+        validity_time: Some(0xe889_7c30_0000_0000),
+        ..Default::default()
+    });
+    let mut r = SessionModificationResponse::new(Cause::REQUEST_ACCEPTED);
+    r.packet_rate_status_report = vec![report];
+    let bytes = Message::session(Seid(1), seq(3), Body::SessionModificationResponse(r))
+        .encode_for(Interface::N4)
+        .unwrap();
+    let d = delivered(only(receive(&bytes, Interface::N4)));
+    assert!(d.findings.is_empty(), "{:?}", d.findings);
+    let Body::SessionModificationResponse(back) = &d.message.body else {
+        panic!()
+    };
+    assert_eq!(back.packet_rate_status_report.len(), 1);
+    // the IE type on the wire is 264
+    assert!(bytes.windows(2).any(|w| w == [0x01, 0x08]));
+    assert!(!bytes.windows(2).any(|w| w == [0x00, 0xfc]));
+}
+
 /// Encode the IEs of a grouped IE or message body, decode them again and require that nothing is reported and the same octets come out.
 fn regroup<G: Grouped + PartialEq + std::fmt::Debug>(g: &G) -> G {
     let mut w = pfcp_wire::Writer::new();
