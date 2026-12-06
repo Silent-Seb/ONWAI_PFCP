@@ -88,7 +88,8 @@ pub enum FindingKind {
     ExcludedBy(u16),
     /// The IE is in a response whose Cause rejects the request. Clause 7.2.3.2: "Only the Cause IE at message level shall be included
     /// in the response if the Cause contains a value that indicates that the request is not accepted", except the Node ID, the Offending
-    /// IE and (in session related messages) the Load Control Information, Overload Control Information and Failed Rule ID IEs. An IE the
+    /// IE and (in session related messages) the Load Control Information, Overload Control Information and Failed Rule ID IEs, and the
+    /// Alternative SMF IP Address of a rejection with the Cause "Redirection Requested" (Table 7.5.9.1-1). An IE the
     /// table makes mandatory stays allowed, since the typed message cannot leave it out. It is reported, not removed.
     InRejection,
     /// A Create or Update FAR, URR or QER carries a predefined rule ID (bit 8 of the ID set). Clause 5.2.1: "If the CP function activates

@@ -275,7 +275,8 @@ pub fn check_cause_conditions(
 }
 
 /// Clause 7.2.3.2: a response that rejects the request carries the Cause and nothing else but the Node ID, the Offending IE and, in a
-/// session related message, the Load Control Information, Overload Control Information and Failed Rule ID. IEs that the table makes
+/// session related message, the Load Control Information, Overload Control Information and Failed Rule ID; and, for the Cause
+/// "Redirection Requested", the Alternative SMF IP Address that says where to redirect (Table 7.5.9.1-1). IEs that the table makes
 /// mandatory (a Recovery Time Stamp, say) are left alone: the typed message needs them.
 fn check_rejection(
     message_type: u8,
@@ -285,20 +286,26 @@ fn check_rejection(
     i: Interface,
     c: &mut Check,
 ) {
-    let rejected = !crate::is_request(message_type)
-        && ies
-            .iter()
+    let cause = if crate::is_request(message_type) {
+        None
+    } else {
+        ies.iter()
             .find(|ie| ie.ie_type == Cause::TYPE)
             .and_then(|ie| Cause::decode_value(&ie.data).ok())
-            .is_some_and(Cause::is_rejection);
-    if !rejected {
+            .filter(|c| c.is_rejection())
+    };
+    let Some(cause) = cause else {
         return;
-    }
+    };
     let session = crate::is_session_related(message_type);
     let allowed = |t: u16| {
         t == Cause::TYPE
             || t == pfcp_ie::NodeId::TYPE
             || t == pfcp_ie::OffendingIe::TYPE
+            // "Alternative SMF IP Address: may be set by the SMF if ... the Cause IE indicates "Redirection Requested" ... the IP address
+            // of the new SMF to contact" (Table 7.5.9.1-1, clause 5.22): the rejection that redirects carries where to go
+            || (cause == Cause::REDIRECTION_REQUESTED
+                && t == <pfcp_ie::AlternativeSmfIpAddress as pfcp_ie::Ie>::TYPE)
             || (session
                 && (t == <crate::LoadControlInformation as crate::Member>::IE_TYPE
                     || t == <crate::OverloadControlInformation as crate::Member>::IE_TYPE

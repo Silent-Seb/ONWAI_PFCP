@@ -1091,6 +1091,27 @@ fn a_rejection_carries_only_the_cause() {
     );
 }
 
+/// "Alternative SMF IP Address: may be set by the SMF if ... the Cause IE indicates "Redirection Requested"" (Table 7.5.9.1-1): the one
+/// rejection that carries more than the Cause is the one that redirects the UP function.
+#[test]
+fn a_redirecting_rejection_carries_the_alternative_smf_ip_address() {
+    let send = |cause: Cause| {
+        let mut r = SessionReportResponse::new(cause);
+        r.alternative_smf_ip_address = vec![AlternativeSmfIpAddress {
+            ipv4: Some("192.0.2.9".parse().unwrap()),
+            ipv6: None,
+            preferred: true,
+        }];
+        Message::session(Seid(1), seq(9), Body::SessionReportResponse(r)).encode_for(Interface::N4)
+    };
+    assert!(send(Cause::REDIRECTION_REQUESTED).is_ok());
+    assert!(send(Cause::REQUEST_ACCEPTED).is_ok());
+    let Err(SendError::NotApplicable(findings)) = send(Cause::REQUEST_REJECTED) else {
+        panic!("another rejection carried the address")
+    };
+    assert_eq!(findings[0].kind, FindingKind::InRejection);
+}
+
 /// The conditional IEs of a response that the Cause alone decides are checked when sending: the UP F-SEID with success, the Offending IE
 /// with a missing or faulty IE, the Failed Rule ID with a rule failure, the Partial Failure Information with a partial acceptance.
 #[test]
