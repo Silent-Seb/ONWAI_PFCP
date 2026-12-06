@@ -375,7 +375,7 @@ fn check_rejection(
 /// The rules of Table 7.5.2.8-2 / -3 (the Forwarding Action Information of a Create MAR) that need the Steering Mode of the MAR: the
 /// Weight "shall be present if steering mode is set to Load Balancing" and the Weights "need to sum up to 100" (NOTE 1); the Priority
 /// "shall be present if the steering mode is set to Active-Standby or Priority-based", has the values the mode allows, and is different
-/// for the two accesses (NOTE 2). Without a Steering Mode in the MAR nothing is judged.
+/// for the two accesses (NOTE 2); the Threshold Values of the Redundant mode have an RTT or a Packet Loss Rate, "but not both". Without a Steering Mode in the MAR nothing is judged.
 fn check_mar(ies: &[RawIe], c: &mut Check) {
     const AFAI: [(u16, &str); 2] = [
         (166, "3GPP Access Forwarding Action Information"),
@@ -391,6 +391,17 @@ fn check_mar(ies: &[RawIe], c: &mut Check) {
     else {
         return;
     };
+    if mode == 4
+        && ies
+            .iter()
+            .any(|ie| ie.ie_type == 288 && ie.data.first().is_some_and(|f| f & 3 == 3))
+    {
+        c.findings.push(Finding {
+            parent: "Create MAR",
+            ie_type: 288,
+            kind: FindingKind::ThresholdsNotOne,
+        });
+    }
     // (the parent, the Weight, the Priority) of each access that is provisioned
     let mut accesses = Vec::new();
     for &(ty, name) in &AFAI {

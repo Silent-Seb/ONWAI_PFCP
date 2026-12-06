@@ -103,6 +103,9 @@ pub enum FindingKind {
     /// The Priority of the 3GPP and of the Non-3GPP Access Forwarding Action Information of a Create MAR is the same (Table 7.5.2.8-2,
     /// NOTE 2: "shall set different values"; for the Redundant mode only if both carry the Priority IE).
     PriorityNotDifferent,
+    /// The Threshold Values of a Create MAR with the Redundant mode carry both the RTT and the Packet Loss Rate (Table 7.5.2.8-1: "If
+    /// the Steering Mode is Redundant, either a (maximum) RTT or a (maximum) Packet Loss Rate may be provided, but not both").
+    ThresholdsNotOne,
     /// The Weights of the Forwarding Action Informations of a Create MAR with the Load Balancing mode do not sum up to 100 (Table
     /// 7.5.2.8-2, NOTE 1: "need to sum up to 100"). Reported on the Create MAR.
     WeightsNotHundred,

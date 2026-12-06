@@ -552,6 +552,7 @@ fn every_message_type_goes_through_receive_and_encode_unchanged() {
                         | FindingKind::PriorityNotForSteeringMode
                         | FindingKind::PriorityNotDifferent
                         | FindingKind::WeightsNotHundred
+                        | FindingKind::ThresholdsNotOne
                 )),
                 "{name}: {:?}",
                 d.findings
@@ -1105,6 +1106,33 @@ fn the_forwarding_actions_of_a_mar_follow_its_steering_mode() {
         Some(non(None, Some(Priority::ACTIVE))),
     );
     assert_eq!(kinds(f), vec![FindingKind::PriorityNotForSteeringMode]);
+    // Redundant: an RTT or a Packet Loss Rate, not both (Table 7.5.2.8-1)
+    let with_thresholds = |t: Thresholds| {
+        let mut m = CreateMar::new();
+        m.mar_id = Some(MarId(1));
+        m.steering_functionality = Some(SteeringFunctionality::ATSSS_LL);
+        m.steering_mode = Some(SteeringMode::REDUNDANT);
+        m.threshold_values = Some(t);
+        let mut req = minimal_session_establishment();
+        req.create_pdr[0].precedence = Some(Precedence(100));
+        req.create_mar = vec![m];
+        Message::session(Seid(0), seq(5), Body::SessionEstablishmentRequest(req))
+            .encode_for(Interface::N4)
+    };
+    assert!(
+        with_thresholds(Thresholds {
+            rtt_ms: Some(20),
+            packet_loss_rate: None
+        })
+        .is_ok()
+    );
+    let Err(SendError::NotApplicable(f)) = with_thresholds(Thresholds {
+        rtt_ms: Some(20),
+        packet_loss_rate: Some(5),
+    }) else {
+        panic!("sent both an RTT and a Packet Loss Rate with the Redundant mode")
+    };
+    assert_eq!(kinds(f), vec![FindingKind::ThresholdsNotOne]);
     // one access alone is judged by the mode, not against the other
     let (f, m) = check(
         SteeringMode::PRIORITY_BASED,
