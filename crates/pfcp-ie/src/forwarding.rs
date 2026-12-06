@@ -149,6 +149,12 @@ impl OuterHeaderCreation {
         d
     }
 
+    /// "Low Layer SSM and C-TEID" (description 6/3): the MB-UPF builds the GTP-U header from the lower layer SSM address and the C-TEID it
+    /// allocated to the MBS session, so no TEID, address or port is carried.
+    pub fn low_layer_ssm_and_c_teid() -> Self {
+        Self::empty(Self::desc(&[Self::LOW_LAYER_SSM_AND_C_TEID]))
+    }
+
     /// GTP-U/UDP/IPv4 towards `addr` with `teid`.
     pub fn gtpu_ipv4(teid: u32, addr: Ipv4Addr) -> Self {
         OuterHeaderCreation {

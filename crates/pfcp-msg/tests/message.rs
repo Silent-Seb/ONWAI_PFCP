@@ -1083,3 +1083,62 @@ fn conditional_ies_that_the_cause_decides_are_checked_when_sending() {
     );
     assert!(ok.encode_for(Interface::N4).is_ok());
 }
+
+/// IEs that a trigger in the same group makes mandatory whatever the state: the MBS parameters of FSSM / MBSU, the Forwarding Policy of a
+/// Destination Interface of SGi-LAN / N6-LAN, the RTP Header Extension ID and the RTP Payload Type.
+#[test]
+fn a_trigger_in_a_group_requires_its_companion_ie() {
+    let missing_in = |group_type: u16, inner: Vec<RawIe>, message: u8, outer: Vec<RawIe>| {
+        let mut ies = outer;
+        ies.push(raw(group_type, tlv_of(&inner)));
+        pfcp_msg::check_message_ies(message, &ies, Interface::N4)
+            .missing
+            .iter()
+            .filter(|m| m.cause == Cause::CONDITIONAL_IE_MISSING)
+            .map(|m| m.ie_type)
+            .collect::<Vec<_>>()
+    };
+    let far = |apply: [u8; 2], extra: Vec<RawIe>| {
+        let mut inner = vec![raw(108, vec![0, 0, 0, 1]), raw(44, apply.to_vec())];
+        inner.extend(extra);
+        missing_in(3, inner, 50, vec![])
+    };
+    assert_eq!(far([0, 0x08], vec![]), vec![301]);
+    assert_eq!(far([0, 0x10], vec![]), vec![302]);
+    assert_eq!(far([0, 0x18], vec![]), vec![301, 302]);
+    assert!(far([2, 0], vec![]).is_empty());
+    assert!(far([0, 0x08], vec![raw(301, vec![])]).is_empty());
+    // Forwarding Parameters: Destination Interface 2 is SGi-LAN / N6-LAN
+    let fwd = |dest: u8, with_policy: bool| {
+        let mut inner = vec![raw(42, vec![dest])];
+        if with_policy {
+            inner.push(raw(41, vec![1, b'p']));
+        }
+        far([2, 0], vec![raw(4, tlv_of(&inner))])
+    };
+    assert_eq!(fwd(2, false), vec![41]);
+    assert!(fwd(2, true).is_empty());
+    assert!(fwd(1, false).is_empty());
+    // RTP groups, in the Protocol Description (334) of a PDI (2) of a Create PDR (1)
+    let rtp = |group: u16, trigger: u16, needed: u16, with: bool| {
+        let mut inner = vec![raw(trigger, vec![1])];
+        if with {
+            inner.push(raw(needed, vec![1]));
+        }
+        let description = raw(334, tlv_of(&[raw(group, tlv_of(&inner))]));
+        let pdi = raw(2, tlv_of(&[raw(20, vec![0]), description]));
+        let pdr = raw(
+            1,
+            tlv_of(&[raw(56, vec![0, 1]), raw(29, vec![0, 0, 0, 9]), pdi]),
+        );
+        pfcp_msg::check_message_ies(50, &[pdr], Interface::N4)
+            .missing
+            .iter()
+            .filter(|m| m.ie_type == needed)
+            .count()
+    };
+    assert_eq!(rtp(340, 342, 343, false), 1);
+    assert_eq!(rtp(340, 342, 343, true), 0);
+    assert_eq!(rtp(341, 345, 344, false), 1);
+    assert_eq!(rtp(341, 345, 344, true), 0);
+}

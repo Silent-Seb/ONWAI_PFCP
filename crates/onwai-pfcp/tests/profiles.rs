@@ -335,10 +335,14 @@ fn atsss_steering_and_mbs_spot_checks() {
     let mut pdr = onwai_pfcp::msg::CreatePdr::new(PdrId(1), pdi);
     pdr.precedence = Some(Precedence(255));
     mbs.create_pdr.push(pdr);
-    mbs.create_far.push(onwai_pfcp::msg::CreateFar::new(
-        FarId(1),
-        ApplyAction::new().with(ApplyAction::FSSM),
-    ));
+    let mut far =
+        onwai_pfcp::msg::CreateFar::new(FarId(1), ApplyAction::new().with(ApplyAction::FSSM));
+    // FSSM needs the MBS Multicast Parameters (Table 7.5.2.3-1)
+    let mut multicast = onwai_pfcp::msg::MbsMulticastParameters::new();
+    multicast.destination_interface = Some(DestinationInterface::ACCESS);
+    multicast.outer_header_creation = Some(OuterHeaderCreation::low_layer_ssm_and_c_teid());
+    far.mbs_multicast_parameters = Some(multicast);
+    mbs.create_far.push(far);
     check_on(
         Interface::N4mb,
         Body::SessionEstablishmentRequest(mbs),

@@ -77,6 +77,58 @@ const AT_LEAST_ONE_OF: [(&str, [u16; 2]); 2] = [
     ),
 ];
 
+/// When a trigger is there in a group, another IE of that group is required, whatever the state: (the group, the trigger, the IE).
+/// "RTP Header Extension ID: shall be present if the RTP Header Extension Type IE is present" (Table 7.5.2.2-8); "RTP Payload Type:
+/// shall be present when the RTP Payload Format is present" (Table 7.5.2.2-9); "MBS Multicast Parameters: shall be present when the Apply
+/// Action is set to FSSM", "Add MBS Unicast Parameters: ... MBSU" (Table 7.5.2.3-1); "Forwarding Policy: shall be present if the
+/// Destination Interface IE is set to SGi-LAN / N6-LAN" (Table 7.5.2.3-2). Conditions that need the state of the receiver, or the
+/// Update forms ("only if it is changed"), are not here.
+#[derive(Clone, Copy)]
+enum Trigger {
+    /// An IE of this type is in the group.
+    Present(u16),
+    /// The Apply Action (type 44) has this bit: (octet index in the value, mask).
+    ApplyAction(usize, u8),
+    /// The Destination Interface (type 42) has this value.
+    DestinationInterface(u8),
+}
+
+const REQUIRES: [(&str, Trigger, u16); 5] = [
+    (
+        "RTP Header Extension Information",
+        Trigger::Present(342),
+        343,
+    ),
+    ("RTP Payload Information", Trigger::Present(345), 344),
+    (
+        "Create FAR",
+        Trigger::ApplyAction(1, 0x08),
+        <crate::MbsMulticastParameters as crate::Member>::IE_TYPE,
+    ),
+    (
+        "Create FAR",
+        Trigger::ApplyAction(1, 0x10),
+        <crate::AddMbsUnicastParameters as crate::Member>::IE_TYPE,
+    ),
+    (
+        "Forwarding Parameters",
+        Trigger::DestinationInterface(2),
+        41,
+    ),
+];
+
+fn triggered(t: Trigger, ies: &[RawIe]) -> bool {
+    match t {
+        Trigger::Present(ty) => ies.iter().any(|ie| ie.ie_type == ty),
+        Trigger::ApplyAction(i, mask) => ies
+            .iter()
+            .any(|ie| ie.ie_type == 44 && ie.data.get(i).is_some_and(|b| b & mask != 0)),
+        Trigger::DestinationInterface(v) => ies
+            .iter()
+            .any(|ie| ie.ie_type == 42 && ie.data.first().is_some_and(|b| b & 0x0f == v)),
+    }
+}
+
 /// Does the content of a grouped IE hold nothing but the IE of type `id`?
 fn is_only(data: &[u8], id: u16) -> bool {
     parse_ies(data).is_ok_and(|inner| inner.len() == 1 && inner[0].ie_type == id)
@@ -220,6 +272,15 @@ fn check_fields(
                 parent,
                 ie_type: excluded,
                 kind: FindingKind::ExcludedBy(excluding),
+            });
+        }
+    }
+    for &(group, trigger, needed) in &REQUIRES {
+        if parent == group && triggered(trigger, ies) && !ies.iter().any(|ie| ie.ie_type == needed)
+        {
+            c.missing.push(Missing {
+                ie_type: needed,
+                cause: Cause::CONDITIONAL_IE_MISSING,
             });
         }
     }
