@@ -1455,10 +1455,10 @@ pub struct UpdatePdr {
     pub pdi: Option<Pdi>,
     /// FAR ID (C; all).
     pub far_id: Option<FarId>,
-    /// URR ID (C; Sxa, Sxb, Sxc, N4).
-    pub urr_id: Option<UrrId>,
-    /// QER ID (C; Sxb, Sxc, N4, N4mb).
-    pub qer_id: Option<QerId>,
+    /// URR ID (C, repeatable; Sxa, Sxb, Sxc, N4).
+    pub urr_id: Vec<UrrId>,
+    /// QER ID (C, repeatable; Sxb, Sxc, N4, N4mb).
+    pub qer_id: Vec<QerId>,
     /// Activate Predefined Rules (C, repeatable; Sxb, Sxc, N4).
     pub activate_predefined_rules: Vec<ActivatePredefinedRules>,
     /// Deactivate Predefined Rules (C, repeatable; Sxb, Sxc, N4).
@@ -1486,8 +1486,8 @@ impl UpdatePdr {
             precedence: None,
             pdi: None,
             far_id: None,
-            urr_id: None,
-            qer_id: None,
+            urr_id: Vec::new(),
+            qer_id: Vec::new(),
             activate_predefined_rules: Vec::new(),
             deactivate_predefined_rules: Vec::new(),
             activation_time: None,
@@ -1508,8 +1508,8 @@ impl Grouped for UpdatePdr {
         FieldSpec { field: "precedence", name: "Precedence", ie_type: 29, presence: Presence::Conditional, multi: false, appl: [false, true, true, true, true], grouped: false, required: false },
         FieldSpec { field: "pdi", name: "PDI", ie_type: 2, presence: Presence::Conditional, multi: false, appl: [true, true, true, true, true], grouped: true, required: false },
         FieldSpec { field: "far_id", name: "FAR ID", ie_type: 108, presence: Presence::Conditional, multi: false, appl: [true, true, true, true, true], grouped: false, required: false },
-        FieldSpec { field: "urr_id", name: "URR ID", ie_type: 81, presence: Presence::Conditional, multi: false, appl: [true, true, true, true, false], grouped: false, required: false },
-        FieldSpec { field: "qer_id", name: "QER ID", ie_type: 109, presence: Presence::Conditional, multi: false, appl: [false, true, true, true, true], grouped: false, required: false },
+        FieldSpec { field: "urr_id", name: "URR ID", ie_type: 81, presence: Presence::Conditional, multi: true, appl: [true, true, true, true, false], grouped: false, required: false },
+        FieldSpec { field: "qer_id", name: "QER ID", ie_type: 109, presence: Presence::Conditional, multi: true, appl: [false, true, true, true, true], grouped: false, required: false },
         FieldSpec { field: "activate_predefined_rules", name: "Activate Predefined Rules", ie_type: 106, presence: Presence::Conditional, multi: true, appl: [false, true, true, true, false], grouped: false, required: false },
         FieldSpec { field: "deactivate_predefined_rules", name: "Deactivate Predefined Rules", ie_type: 107, presence: Presence::Conditional, multi: true, appl: [false, true, true, true, false], grouped: false, required: false },
         FieldSpec { field: "activation_time", name: "Activation Time", ie_type: 163, presence: Presence::Optional, multi: false, appl: [false, true, true, true, false], grouped: false, required: false },
@@ -1527,8 +1527,8 @@ impl Grouped for UpdatePdr {
             precedence: s.optional::<Precedence>(ctx),
             pdi: s.optional::<Pdi>(ctx),
             far_id: s.optional::<FarId>(ctx),
-            urr_id: s.optional::<UrrId>(ctx),
-            qer_id: s.optional::<QerId>(ctx),
+            urr_id: s.many::<UrrId>(ctx),
+            qer_id: s.many::<QerId>(ctx),
             activate_predefined_rules: s.many::<ActivatePredefinedRules>(ctx),
             deactivate_predefined_rules: s.many::<DeactivatePredefinedRules>(ctx),
             activation_time: s.optional::<ActivationTime>(ctx),
@@ -1554,10 +1554,10 @@ impl Grouped for UpdatePdr {
         if let Some(v) = &self.far_id {
             v.encode_member(Self::NAME, w)?;
         }
-        if let Some(v) = &self.urr_id {
+        for v in &self.urr_id {
             v.encode_member(Self::NAME, w)?;
         }
-        if let Some(v) = &self.qer_id {
+        for v in &self.qer_id {
             v.encode_member(Self::NAME, w)?;
         }
         for v in &self.activate_predefined_rules {
@@ -2075,8 +2075,8 @@ pub struct UpdateUrr {
     pub far_id_for_quota_action: Option<FarId>,
     /// Ethernet Inactivity Timer (C; N4).
     pub ethernet_inactivity_timer: Option<EthernetInactivityTimer>,
-    /// Additional Monitoring Time (O; Sxa, Sxb, Sxc, N4).
-    pub additional_monitoring_time: Option<AdditionalMonitoringTime>,
+    /// Additional Monitoring Time (O, repeatable; Sxa, Sxb, Sxc, N4).
+    pub additional_monitoring_time: Vec<AdditionalMonitoringTime>,
     /// Number of Reports (O; Sxa, Sxb, Sxc, N4).
     pub number_of_reports: Option<NumberOfReports>,
     /// Exempted Application ID for Quota Action (C, repeatable; Sxb, Sxc, N4).
@@ -2120,7 +2120,7 @@ impl UpdateUrr {
             aggregated_urrs: Vec::new(),
             far_id_for_quota_action: None,
             ethernet_inactivity_timer: None,
-            additional_monitoring_time: None,
+            additional_monitoring_time: Vec::new(),
             number_of_reports: None,
             exempted_application_id_for_quota_action: Vec::new(),
             exempted_sdf_filter_for_quota_action: Vec::new(),
@@ -2166,7 +2166,7 @@ impl Grouped for UpdateUrr {
         FieldSpec { field: "aggregated_urrs", name: "Aggregated URRs", ie_type: 118, presence: Presence::Conditional, multi: true, appl: [false, true, false, false, false], grouped: true, required: false },
         FieldSpec { field: "far_id_for_quota_action", name: "FAR ID", ie_type: 108, presence: Presence::Conditional, multi: false, appl: [false, true, true, true, false], grouped: false, required: false },
         FieldSpec { field: "ethernet_inactivity_timer", name: "Ethernet Inactivity Timer", ie_type: 146, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
-        FieldSpec { field: "additional_monitoring_time", name: "Additional Monitoring Time", ie_type: 147, presence: Presence::Optional, multi: false, appl: [true, true, true, true, false], grouped: true, required: false },
+        FieldSpec { field: "additional_monitoring_time", name: "Additional Monitoring Time", ie_type: 147, presence: Presence::Optional, multi: true, appl: [true, true, true, true, false], grouped: true, required: false },
         FieldSpec { field: "number_of_reports", name: "Number of Reports", ie_type: 182, presence: Presence::Optional, multi: false, appl: [true, true, true, true, false], grouped: false, required: false },
         FieldSpec { field: "exempted_application_id_for_quota_action", name: "Application ID", ie_type: 24, presence: Presence::Conditional, multi: true, appl: [false, true, true, true, false], grouped: false, required: false },
         FieldSpec { field: "exempted_sdf_filter_for_quota_action", name: "SDF Filter", ie_type: 23, presence: Presence::Conditional, multi: true, appl: [false, true, true, true, false], grouped: false, required: false },
@@ -2203,7 +2203,7 @@ impl Grouped for UpdateUrr {
             aggregated_urrs: s.many::<AggregatedUrrs>(ctx),
             far_id_for_quota_action: s.optional::<FarId>(ctx),
             ethernet_inactivity_timer: s.optional::<EthernetInactivityTimer>(ctx),
-            additional_monitoring_time: s.optional::<AdditionalMonitoringTime>(ctx),
+            additional_monitoring_time: s.many::<AdditionalMonitoringTime>(ctx),
             number_of_reports: s.optional::<NumberOfReports>(ctx),
             exempted_application_id_for_quota_action: s.many::<ApplicationId>(ctx),
             exempted_sdf_filter_for_quota_action: s.many::<SdfFilter>(ctx),
@@ -2294,7 +2294,7 @@ impl Grouped for UpdateUrr {
         if let Some(v) = &self.ethernet_inactivity_timer {
             v.encode_member(Self::NAME, w)?;
         }
-        if let Some(v) = &self.additional_monitoring_time {
+        for v in &self.additional_monitoring_time {
             v.encode_member(Self::NAME, w)?;
         }
         if let Some(v) = &self.number_of_reports {
@@ -5733,8 +5733,8 @@ pub struct UpdateThreeGppAccessForwardingActionInformation {
     pub weight: Option<Weight>,
     /// Priority (C; N4).
     pub priority: Option<Priority>,
-    /// URR ID (C; N4).
-    pub urr_id: Option<UrrId>,
+    /// URR ID (C, repeatable; N4).
+    pub urr_id: Vec<UrrId>,
     /// RAT Type (O; N4).
     pub rat_type: Option<RatType>,
     /// IEs not used by the fields above (unknown, unexpected, repeated, or malformed optional ones), as received.
@@ -5748,7 +5748,7 @@ impl UpdateThreeGppAccessForwardingActionInformation {
             far_id: None,
             weight: None,
             priority: None,
-            urr_id: None,
+            urr_id: Vec::new(),
             rat_type: None,
             extra: Vec::new(),
         }
@@ -5767,7 +5767,7 @@ impl Grouped for UpdateThreeGppAccessForwardingActionInformation {
         FieldSpec { field: "far_id", name: "FAR ID", ie_type: 108, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "weight", name: "Weight", ie_type: 173, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "priority", name: "Priority", ie_type: 174, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
-        FieldSpec { field: "urr_id", name: "URR ID", ie_type: 81, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
+        FieldSpec { field: "urr_id", name: "URR ID", ie_type: 81, presence: Presence::Conditional, multi: true, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "rat_type", name: "RAT Type", ie_type: 275, presence: Presence::Optional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
     ];
 
@@ -5777,7 +5777,7 @@ impl Grouped for UpdateThreeGppAccessForwardingActionInformation {
             far_id: s.optional::<FarId>(ctx),
             weight: s.optional::<Weight>(ctx),
             priority: s.optional::<Priority>(ctx),
-            urr_id: s.optional::<UrrId>(ctx),
+            urr_id: s.many::<UrrId>(ctx),
             rat_type: s.optional::<RatType>(ctx),
             extra: s.finish(ctx),
         })
@@ -5793,7 +5793,7 @@ impl Grouped for UpdateThreeGppAccessForwardingActionInformation {
         if let Some(v) = &self.priority {
             v.encode_member(Self::NAME, w)?;
         }
-        if let Some(v) = &self.urr_id {
+        for v in &self.urr_id {
             v.encode_member(Self::NAME, w)?;
         }
         if let Some(v) = &self.rat_type {
@@ -5833,8 +5833,8 @@ pub struct UpdateNonThreeGppAccessForwardingActionInformation {
     pub weight: Option<Weight>,
     /// Priority (C; N4).
     pub priority: Option<Priority>,
-    /// URR ID (C; N4).
-    pub urr_id: Option<UrrId>,
+    /// URR ID (C, repeatable; N4).
+    pub urr_id: Vec<UrrId>,
     /// RAT Type (O; N4).
     pub rat_type: Option<RatType>,
     /// IEs not used by the fields above (unknown, unexpected, repeated, or malformed optional ones), as received.
@@ -5848,7 +5848,7 @@ impl UpdateNonThreeGppAccessForwardingActionInformation {
             far_id: None,
             weight: None,
             priority: None,
-            urr_id: None,
+            urr_id: Vec::new(),
             rat_type: None,
             extra: Vec::new(),
         }
@@ -5867,7 +5867,7 @@ impl Grouped for UpdateNonThreeGppAccessForwardingActionInformation {
         FieldSpec { field: "far_id", name: "FAR ID", ie_type: 108, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "weight", name: "Weight", ie_type: 173, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "priority", name: "Priority", ie_type: 174, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
-        FieldSpec { field: "urr_id", name: "URR ID", ie_type: 81, presence: Presence::Conditional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
+        FieldSpec { field: "urr_id", name: "URR ID", ie_type: 81, presence: Presence::Conditional, multi: true, appl: [false, false, false, true, false], grouped: false, required: false },
         FieldSpec { field: "rat_type", name: "RAT Type", ie_type: 275, presence: Presence::Optional, multi: false, appl: [false, false, false, true, false], grouped: false, required: false },
     ];
 
@@ -5877,7 +5877,7 @@ impl Grouped for UpdateNonThreeGppAccessForwardingActionInformation {
             far_id: s.optional::<FarId>(ctx),
             weight: s.optional::<Weight>(ctx),
             priority: s.optional::<Priority>(ctx),
-            urr_id: s.optional::<UrrId>(ctx),
+            urr_id: s.many::<UrrId>(ctx),
             rat_type: s.optional::<RatType>(ctx),
             extra: s.finish(ctx),
         })
@@ -5893,7 +5893,7 @@ impl Grouped for UpdateNonThreeGppAccessForwardingActionInformation {
         if let Some(v) = &self.priority {
             v.encode_member(Self::NAME, w)?;
         }
-        if let Some(v) = &self.urr_id {
+        for v in &self.urr_id {
             v.encode_member(Self::NAME, w)?;
         }
         if let Some(v) = &self.rat_type {

@@ -11803,7 +11803,7 @@
      "n4mb": false
     },
     "see": [],
-    "multi": false,
+    "multi": true,
     "notes": [],
     "ie": 81
    },
@@ -11820,7 +11820,7 @@
      "n4mb": true
     },
     "see": [],
-    "multi": false,
+    "multi": true,
     "notes": [],
     "ie": 109
    },
@@ -12981,7 +12981,7 @@
     "see": [
      "7.5.2.4-3"
     ],
-    "multi": false,
+    "multi": true,
     "notes": [],
     "ie": 147
    },
@@ -14158,7 +14158,7 @@
      "n4mb": false
     },
     "see": [],
-    "multi": false,
+    "multi": true,
     "notes": [],
     "ie": 81
    },

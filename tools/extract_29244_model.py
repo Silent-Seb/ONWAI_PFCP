@@ -35,6 +35,16 @@ PRESENCE_FIXES = {("7.5.4.1-1", "RAT Type"): "C"}
 # by provisioning the Redundant Transmission Forwarding Parameters IE") says the CP function provisions it, and the Update FAR table
 # (7.5.4.3-1) has it on N4. The interfaces named here are set to applicable.
 APPL_FIXES = {("7.5.2.3-1", "Redundant Transmission Forwarding Parameters"): ["n4"]}
+# Rows that are repeatable although the comment has none of the phrases of MULTI: the comment of the Update form says "this IE shall contain
+# the list of all the URR IDs / QER IDs to be associated to the PDR / to this access", and the Create form of the same IE says "Several IEs
+# within the same IE type may be present to represent a list of URRs / QERs". The Update URR says of the Additional Monitoring Time "The CP
+# function shall provide the full set of Additional Monitoring Times IE(s)", as the Create URR has several of them.
+MULTI_FIXES = {
+    ("7.5.4.4-1", "Additional Monitoring Time"),
+    ("7.5.4.2-1", "URR ID"),
+    ("7.5.4.2-1", "QER ID"),
+    ("7.5.4.16-2", "URR ID"),
+}
 IFACES = ["sxa", "sxb", "sxc", "n4", "n4mb"]
 # phrases of the "Condition / Comment" column that say the IE may occur several times in the same parent
 MULTI = re.compile(
@@ -139,7 +149,7 @@ def parse_ie_table(caption, rows, anomalies):
         note = re.findall(r"\(NOTE\s*(\d+)\)", comment)
         table["rows"].append({"name": name, "p": p, "cont": cont, "ie_type": c[8], "appl": appl,
                               "see": sorted(set(re.findall(r"Table (7\.[\d.]+-\d+)", comment))),
-                              "multi": bool(MULTI.search(comment)),
+                              "multi": bool(MULTI.search(comment)) or (table["id"], name) in MULTI_FIXES,
                               "notes": sorted(set(note))})
     return table
 

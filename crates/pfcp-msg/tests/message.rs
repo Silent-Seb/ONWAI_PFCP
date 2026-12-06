@@ -733,7 +733,7 @@ fn a_null_length_leaf_ie_in_an_update_rule_is_kept_as_it_came() {
         vec![(81, FindingKind::NullLength)],
         "a removal, not a malformed IE"
     );
-    assert_eq!(r.update_pdr[0].urr_id, None);
+    assert!(r.update_pdr[0].urr_id.is_empty());
     assert_eq!(r.update_pdr[0].extra, vec![RawIe::new(81, vec![]).unwrap()]);
     assert_eq!(d.message.encode().unwrap(), b);
     // and it is built the same way
@@ -743,6 +743,27 @@ fn a_null_length_leaf_ie_in_an_update_rule_is_kept_as_it_came() {
     smr.update_pdr.push(upd);
     let m = Message::session(Seid(1), seq(1), Body::SessionModificationRequest(smr));
     assert_eq!(m.encode().unwrap(), b);
+}
+
+/// "When present, this IE shall contain the list of all the URR IDs / QER IDs to be associated to the PDR" (Table 7.5.4.2-1): the Update
+/// PDR carries several of them, as the Create PDR does.
+#[test]
+fn an_update_pdr_carries_a_list_of_urr_ids_and_qer_ids() {
+    let mut upd = UpdatePdr::new(PdrId(1));
+    upd.urr_id = vec![UrrId(1), UrrId(2)];
+    upd.qer_id = vec![QerId(3), QerId(4), QerId(5)];
+    let back = regroup(&upd);
+    assert_eq!(back.urr_id, vec![UrrId(1), UrrId(2)]);
+    assert_eq!(back.qer_id, vec![QerId(3), QerId(4), QerId(5)]);
+    let mut access = UpdateThreeGppAccessForwardingActionInformation::new();
+    access.urr_id = vec![UrrId(7), UrrId(8)];
+    assert_eq!(regroup(&access).urr_id.len(), 2);
+    // "The CP function shall provide the full set of Additional Monitoring Times IE(s)" (Table 7.5.4.4-1)
+    let mut amt = AdditionalMonitoringTime::new();
+    amt.monitoring_time = Some(MonitoringTime(pfcp_ie::NtpTimestamp(0xe889_7c30)));
+    let mut urr = UpdateUrr::new();
+    urr.additional_monitoring_time = vec![amt.clone(), amt];
+    assert_eq!(regroup(&urr).additional_monitoring_time.len(), 2);
 }
 
 /// Encode the IEs of a grouped IE or message body, decode them again and require that nothing is reported and the same octets come out.
