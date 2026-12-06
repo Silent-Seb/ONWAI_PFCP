@@ -225,13 +225,13 @@ pub fn check_message_ies(message_type: u8, ies: &[RawIe], interface: Interface) 
 /// The conditional IEs of a response whose condition is the Cause alone, so that a stateless codec can check them when it sends:
 /// (the Causes, the IE) with the IE present in the message's table. "UP F-SEID: shall be present if the cause is set to Request accepted
 /// (success)" (Table 7.5.3.1-1); "Offending IE: shall be included if the rejection is due to a conditional or mandatory IE missing or
-/// faulty" (Causes 66 to 69); "Failed Rule ID: ... a rejection due to a rule creation or modification failure" (Cause 73); "Partial
+/// faulty" (Causes 66, 67 and 69; not 68, Invalid length, which also answers a message whose own length is wrong, where no IE is at fault: clause 7.6.3); "Failed Rule ID: ... a rejection due to a rule creation or modification failure" (Cause 73); "Partial
 /// Failure Information" and "PFD Partial Failure Information: ... if the Cause IE indicates partial acceptance" (Cause 3).
 ///
 /// The third value is the one message type the rule is for, `0` for any: the F-SEID IE type is also the CP F-SEID of other responses.
 const CAUSE_CONDITIONS: [(&[u8], u16, u8); 5] = [
     (&[1], 57, 51),
-    (&[66, 67, 68, 69], 40, 0),
+    (&[66, 67, 69], 40, 0),
     (&[73], 114, 0),
     (&[3], 272, 0),
     (&[3], 397, 0),

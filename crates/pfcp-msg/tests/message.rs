@@ -1139,7 +1139,6 @@ fn conditional_ies_that_the_cause_decides_are_checked_when_sending() {
     for c in [
         Cause::MANDATORY_IE_MISSING,
         Cause::CONDITIONAL_IE_MISSING,
-        Cause::INVALID_LENGTH,
         Cause::MANDATORY_IE_INCORRECT,
     ] {
         let mut r = SessionEstablishmentResponse::new(node.clone(), c);
@@ -1147,6 +1146,14 @@ fn conditional_ies_that_the_cause_decides_are_checked_when_sending() {
         r.offending = Some(OffendingIe(56));
         assert!(send(r).is_ok(), "{c:?}");
     }
+    // Invalid length names the IE when an IE is at fault, but answers a wrong message length too, where none is: nothing is required
+    assert!(
+        send(SessionEstablishmentResponse::new(
+            node.clone(),
+            Cause::INVALID_LENGTH
+        ))
+        .is_ok()
+    );
     // a rule failure names the rule; other rejections need nothing
     let mut r =
         SessionEstablishmentResponse::new(node.clone(), Cause::RULE_CREATION_MODIFICATION_FAILURE);
