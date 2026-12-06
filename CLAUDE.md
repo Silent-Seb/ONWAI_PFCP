@@ -24,8 +24,9 @@ Rust library for PFCP (TS 29.244 Rel-20 v20.1.0): the control-plane / user-plane
   `strict_value`; the tests in `tests/model.rs` fail if one is forgotten) (`tests/model.rs` then checks its type value and name against
   Table 8.1.2-1) and gets a hand-vector test whose bytes are written from the clause's figure, not produced by the encoder.
 - An IE or message we cannot decode must not be lost: it is kept as a raw TLV (`RawIe`) and re-encoded byte-identical.
-- Presence (M/C/O), multiplicity and per-interface applicability come from the model, never from memory. Only mandatory presence, malformed
-  length/flags and interface applicability are checked (conditional rules need state; permanent limit, documented).
+- Presence (M/C/O), multiplicity and per-interface applicability come from the model, never from memory. Mandatory presence, malformed
+  length/flags, interface applicability and the stateless conditional rules (`validate.rs`: exclusions, at-least-one, trigger companions, Cause-decided IEs) are checked;
+  conditional rules that need state are a permanent limit, documented.
 - Timers (T1, N1, heartbeat) are implementation-specific in the spec: configurable, with documented defaults; the sans-IO core takes
   `Instant`s from the caller and never reads the clock or opens a socket.
 - Before each commit: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`,

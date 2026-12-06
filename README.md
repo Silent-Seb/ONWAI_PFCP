@@ -277,8 +277,8 @@ Without a network, the node is driven by hand: `Node::handle_datagram(now, from,
 ## Error handling
 
 Clause 7.6 of the specification is followed: a header with an unsupported version yields a *Version Not Supported* response, an invalid length or unknown message type is dropped or answered as the
-clause says, a missing mandatory IE is reported with Cause 66 and the offending IE, a malformed IE with Cause 68. **Permanent limits** (documented, not bugs): conditional presence rules ("this IE shall be present if ...")
-and logical errors need session state, so only mandatory presence, malformed length/flags and interface applicability are checked; your application reports the rest.
+clause says, a missing mandatory IE is reported with Cause 66 and the offending IE, a malformed IE with Cause 68. Besides mandatory presence, malformed length/flags and interface applicability, the rules that need no state are checked too, in `crates/pfcp-msg/src/validate.rs`: the IEs that a Cause alone makes conditional (UP F-SEID, Offending IE, Failed Rule ID, Partial Failure Information; when sending), a response that rejects the request carries only the Cause (and Node ID, Offending IE, Load/Overload Control Information, Failed Rule ID), IEs that exclude each other, "at least one of" groups, a trigger and the IE it requires in the same group (RTP, MBS, forwarding policy, Duplicating Parameters, NW-TT Port Number), a Node Report Type or Report Type flag and its report, and predefined rule IDs in Create/Update FAR, URR and QER. A rule is reported as a missing conditional IE (Cause 67) or as a `FindingKind` and `encode_for` refuses it; a required IE is demanded only on an interface where the table applies it.
+**Permanent limits** (documented, not bugs): the other conditional presence rules ("this IE shall be present if ...") and logical errors need session state or a sibling IE of another table; your application reports them.
 
 ## Timers and defaults
 
@@ -316,7 +316,7 @@ are generated from them and follow the specification version in `codegen/spec-so
 ## Limits and risks
 
 - About 406 IE types is large. The order of the steps keeps the library round-tripping throughout via raw TLVs, and every leaf IE is checked against its own clause.
-- Conditional presence and state-dependent errors are out of reach of a stateless codec (see Error handling).
+- Conditional presence that depends on state (what the request asked for, what the peer supports) is out of reach of a stateless codec; the stateless conditions are checked (see Error handling).
 - **Builders cover common shapes only.** `profile::eps` has the Sxa and Sxb bearer sessions, `profile::tdf` the Sxc session of a TDF-U (application detection, optional rate limit and start/stop of traffic reports; **verify** the URR triggers your operator needs), and there are no feature defaults for an SGW-U, PGW-U or
   TDF-U; `profile::fivegs` has the PDU session, the gNB tunnel update, an UL CL branch and the reports. Every message, grouped IE and IE type can be built by hand from the
   generated types (`crates/onwai-pfcp/tests/profiles.rs` does it for ATSSS steering and an MBS session on N4mb); the builders are a convenience, not the whole API.

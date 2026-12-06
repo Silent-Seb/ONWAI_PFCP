@@ -208,8 +208,11 @@ pub(crate) fn group_fields(ie_type: u16) -> Option<(&'static str, &'static [Fiel
         .map(|i| (GROUPED[i].name, GROUPED[i].fields))
 }
 
-/// Check the IEs of a message of type `message_type` for `interface`. Conditional IEs are not checked (their conditions need state, a
-/// permanent limit of a stateless codec); mandatory ones are, at any depth, for the grouped IEs that are present.
+/// Check the IEs of a message of type `message_type` for `interface`. Mandatory IEs are checked at any depth, for the grouped IEs that
+/// are present, and so are the conditional IEs whose condition is in the message itself (a trigger and its companion IE, a report flag
+/// and its report, "at least one of", exclusions, a rejection that carries more than the Cause, a predefined rule ID in a Create or
+/// Update rule). The conditions that need state (what the request asked for, what the peer supports) are a permanent limit of a
+/// stateless codec and are not checked.
 pub fn check_message_ies(message_type: u8, ies: &[RawIe], interface: Interface) -> Check {
     let mut c = Check::default();
     if let Some((name, fields)) = message_fields(message_type) {

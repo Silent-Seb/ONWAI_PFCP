@@ -167,8 +167,8 @@ impl Message {
     }
 
     /// Like [`Message::encode`], but refuses a message that `interface` does not have, that lacks a mandatory IE of that interface or
-    /// that carries an IE that interface does not define. Conditional IEs are not checked (their conditions need state), except those a
-    /// response's Cause alone decides (see [`crate::check_cause_conditions`]).
+    /// that carries an IE that interface does not define. Conditional IEs are checked when the message itself holds the condition (see
+    /// [`crate::check_message_ies`]) and when a response's Cause alone decides it, not when the condition needs state (see [`crate::check_cause_conditions`]).
     pub fn encode_for(&self, interface: Interface) -> Result<Vec<u8>, SendError> {
         let t = self.message_type();
         if !MessageType(t).applies(interface) {
