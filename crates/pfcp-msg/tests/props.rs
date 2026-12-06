@@ -33,6 +33,13 @@ fn tlv(ie_type: u16, value: &[u8], out: &mut Vec<u8>) {
 /// The IEs of a table in table order: mandatory ones always, the others if the dice say so; a multiple IE twice sometimes.
 fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out: &mut Vec<u8>) {
     // Table 7.5.2.3-2: the Extended Transport Level Marking (383) excludes the Transport Level Marking (30): one of the two
+    let left_out2 =
+        if fields.iter().any(|f| f.ie_type == 288) && fields.iter().any(|f| f.ie_type == 289) {
+            // Table 7.5.2.8-1 NOTE 2: the Threshold Values (288) and the Steering Mode Indicator (289) are not present together
+            Some(289)
+        } else {
+            None
+        };
     let left_out =
         if fields.iter().any(|f| f.ie_type == 383) && fields.iter().any(|f| f.ie_type == 30) {
             Some(if dice.next().is_multiple_of(2) {
@@ -89,7 +96,7 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
         .collect();
     for f in fields
         .iter()
-        .filter(|f| f.applies(i) && Some(f.ie_type) != left_out)
+        .filter(|f| f.applies(i) && Some(f.ie_type) != left_out && Some(f.ie_type) != left_out2)
     {
         let times = match (f.presence, dice.next() % 4) {
             _ if Some(f.ie_type) == needed => 1,
@@ -97,7 +104,7 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
             // the IEs that a trigger in the same group makes mandatory (RTP Header Extension ID, RTP Payload Type, the MBS parameters of
             // an Apply Action of FSSM or MBSU, the Forwarding Policy of a Destination Interface of SGi-LAN / N6-LAN, the Duplicating Parameters of a DUPL, the NW-TT Port
             // Number of a Port Management Information Container): always there
-            _ if [343, 344, 301, 302, 41, 5, 197].contains(&f.ie_type)
+            _ if [343, 344, 301, 302, 41, 5, 197, 333].contains(&f.ie_type)
                 && f.presence != Presence::Optional =>
             {
                 1
@@ -126,6 +133,9 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
                 let mut inner = Vec::new();
                 ies_of(g.fields, i, dice, depth - 1, &mut inner);
                 tlv(f.ie_type, &inner, out);
+            } else if f.ie_type == 171 && fields.iter().any(|g| g.ie_type == 333) {
+                // the Transport Mode (333) is there, which only an MPQUIC functionality allows (Table 7.5.2.8-1): MPQUIC-UDP
+                tlv(171, &[2], out);
             } else if let Some(v) = sample_value(f.ie_type) {
                 tlv(f.ie_type, &v, out);
             }

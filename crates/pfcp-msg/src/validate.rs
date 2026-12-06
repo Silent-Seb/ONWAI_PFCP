@@ -50,10 +50,29 @@ const ID_ONLY_REMOVES: [(u16, u16); 2] = [
 /// excludes, the IE that is excluded). "When this IE [Extended Transport Level Marking] is present, the Transport Level Marking IE
 /// shall not be present" (Table 7.5.2.3-2 of the Forwarding Parameters). Conditions that need other state (such as the steering mode)
 /// are not here.
-const EXCLUSIONS: [(&str, u16, u16); 1] = [(
-    "Forwarding Parameters",
-    <crate::ExtendedTransportLevelMarking as crate::Member>::IE_TYPE,
-    <pfcp_ie::TransportLevelMarking as pfcp_ie::Ie>::TYPE,
+const EXCLUSIONS: [(&str, u16, u16); 2] = [
+    (
+        "Forwarding Parameters",
+        <crate::ExtendedTransportLevelMarking as crate::Member>::IE_TYPE,
+        <pfcp_ie::TransportLevelMarking as pfcp_ie::Ie>::TYPE,
+    ),
+    // "NOTE 2: The Threshold Values IE and the Steering Mode Indicator IE shall not be present together" (Table 7.5.2.8-1).
+    (
+        "Create MAR",
+        <pfcp_ie::Thresholds as pfcp_ie::Ie>::TYPE,
+        <pfcp_ie::SteeringModeIndicator as pfcp_ie::Ie>::TYPE,
+    ),
+];
+
+/// The IE that is only allowed with some values of another IE of its group, as (the group, the IE, the IE that decides, the values of it
+/// that allow the IE): the Transport Mode "shall be present ... if the Steering Functionality is set to the MPQUIC-UDP, MPQUIC-IP or
+/// MPQUIC-E functionality. In all other cases, this IE shall be absent" (Table 7.5.2.8-1). The value is in the low nibble of the first
+/// octet. A group without the deciding IE is not judged. A breach is reported as `ExcludedBy` the deciding IE.
+const ONLY_WITH_VALUE: [(&str, u16, u16, &[u8]); 1] = [(
+    "Create MAR",
+    <pfcp_ie::TransportMode as pfcp_ie::Ie>::TYPE,
+    <pfcp_ie::SteeringFunctionality as pfcp_ie::Ie>::TYPE,
+    &[2, 3, 4],
 )];
 
 /// Groups of which at least one of the listed IEs shall be present, though each of them is conditional: "NOTE: Either the N6 Delay
@@ -92,6 +111,8 @@ enum Trigger {
     Bit(u16, usize, u8),
     /// The Destination Interface (type 42) has this value.
     DestinationInterface(u8),
+    /// The IE of this type has, in the low nibble of its first octet, one of these values.
+    ValueIn(u16, &'static [u8]),
     /// Both of these are there.
     Both(&'static Trigger, &'static Trigger),
 }
@@ -109,6 +130,14 @@ const DYNAMIC_ID_ONLY: [(&str, u16); 6] = [
 ];
 
 const REQUIRES: &[(&str, Trigger, u16)] = &[
+    (
+        "Create MAR",
+        Trigger::ValueIn(
+            <pfcp_ie::SteeringFunctionality as pfcp_ie::Ie>::TYPE,
+            &[2, 3, 4],
+        ),
+        <pfcp_ie::TransportMode as pfcp_ie::Ie>::TYPE,
+    ),
     (
         "RTP Header Extension Information",
         Trigger::Present(342),
@@ -194,6 +223,13 @@ fn triggered(t: Trigger, ies: &[RawIe]) -> bool {
             .iter()
             .any(|ie| ie.ie_type == ty && ie.data.get(i).is_some_and(|b| b & mask != 0)),
         Trigger::Both(a, b) => triggered(*a, ies) && triggered(*b, ies),
+        Trigger::ValueIn(ty, values) => ies.iter().any(|ie| {
+            ie.ie_type == ty
+                && ie
+                    .data
+                    .first()
+                    .is_some_and(|b| values.contains(&(b & 0x0f)))
+        }),
         Trigger::DestinationInterface(v) => ies
             .iter()
             .any(|ie| ie.ie_type == 42 && ie.data.first().is_some_and(|b| b & 0x0f == v)),
@@ -353,6 +389,19 @@ fn check_fields(
                 parent,
                 ie_type: excluded,
                 kind: FindingKind::ExcludedBy(excluding),
+            });
+        }
+    }
+    for &(group, ie, decider, values) in &ONLY_WITH_VALUE {
+        if parent == group
+            && ies.iter().any(|x| x.ie_type == ie)
+            && ies.iter().any(|x| x.ie_type == decider)
+            && !triggered(Trigger::ValueIn(decider, values), ies)
+        {
+            c.findings.push(Finding {
+                parent,
+                ie_type: ie,
+                kind: FindingKind::ExcludedBy(decider),
             });
         }
     }

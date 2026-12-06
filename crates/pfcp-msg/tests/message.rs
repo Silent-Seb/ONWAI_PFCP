@@ -934,6 +934,76 @@ fn an_extended_transport_level_marking_excludes_the_transport_level_marking() {
 }
 
 #[test]
+fn a_mar_keeps_its_thresholds_and_its_mode_indicator_apart_and_its_transport_mode_to_mpquic() {
+    // "NOTE 2: The Threshold Values IE and the Steering Mode Indicator IE shall not be present together"; the Transport Mode "shall be
+    // present ... if the Steering Functionality is set to the MPQUIC-UDP, MPQUIC-IP or MPQUIC-E ... In all other cases, this IE shall
+    // be absent" (Table 7.5.2.8-1)
+    let mar = |functionality: SteeringFunctionality| {
+        let mut m = CreateMar::new();
+        m.mar_id = Some(MarId(1));
+        m.steering_functionality = Some(functionality);
+        m.steering_mode = Some(SteeringMode::LOAD_BALANCING);
+        m
+    };
+    let message = |m: CreateMar| {
+        let mut req = minimal_session_establishment();
+        req.create_pdr[0].precedence = Some(Precedence(100));
+        req.create_mar = vec![m];
+        Message::session(Seid(0), seq(5), Body::SessionEstablishmentRequest(req))
+    };
+    let thresholds = Thresholds {
+        rtt_ms: Some(50),
+        packet_loss_rate: None,
+    };
+    let indicator = SteeringModeIndicator::new().with(SteeringModeIndicator::ALBI);
+    assert!(
+        message(mar(SteeringFunctionality::MPTCP))
+            .encode_for(Interface::N4)
+            .is_ok()
+    );
+    let mut m = mar(SteeringFunctionality::MPTCP);
+    m.threshold_values = Some(thresholds);
+    m.steering_mode_indicator = Some(indicator.clone());
+    let Err(SendError::NotApplicable(findings)) = message(m).encode_for(Interface::N4) else {
+        panic!("sent with Thresholds and a Steering Mode Indicator together")
+    };
+    assert_eq!(
+        findings,
+        vec![Finding {
+            parent: "Create MAR",
+            ie_type: 289,
+            kind: FindingKind::ExcludedBy(288),
+        }]
+    );
+    // each alone is fine
+    let mut m = mar(SteeringFunctionality::MPTCP);
+    m.steering_mode_indicator = Some(indicator);
+    assert!(message(m).encode_for(Interface::N4).is_ok());
+    // MPQUIC needs its Transport Mode, other functionalities refuse it
+    let mpquic = mar(SteeringFunctionality::MPQUIC_IP);
+    let Err(SendError::Missing(missing)) = message(mpquic.clone()).encode_for(Interface::N4) else {
+        panic!("sent an MPQUIC MAR without a Transport Mode")
+    };
+    assert!(missing.iter().any(|m| m.ie_type == 333), "{missing:?}");
+    let mut m = mpquic;
+    m.transport_mode = Some(TransportMode(0));
+    assert!(message(m).encode_for(Interface::N4).is_ok());
+    let mut m = mar(SteeringFunctionality::ATSSS_LL);
+    m.transport_mode = Some(TransportMode(0));
+    let Err(SendError::NotApplicable(findings)) = message(m).encode_for(Interface::N4) else {
+        panic!("sent a Transport Mode with ATSSS-LL")
+    };
+    assert_eq!(
+        findings,
+        vec![Finding {
+            parent: "Create MAR",
+            ie_type: 333,
+            kind: FindingKind::ExcludedBy(171),
+        }]
+    );
+}
+
+#[test]
 fn a_rule_the_cp_function_provisions_has_no_predefined_id() {
     // "Create/Update FAR/URR/QER IE(s) that shares the same ID shall not be present" for a predefined ID, bit 8 set (clause 5.2.1)
     let mut req = minimal_session_establishment();
