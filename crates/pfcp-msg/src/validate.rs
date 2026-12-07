@@ -95,6 +95,40 @@ const EXCLUSIONS: [(&str, u16, u16); 6] = [
     ),
 ];
 
+/// IEs whose number of instances the table limits, as (the group, the IE, the most instances): "This IE may be present up to 16 times"
+/// (the MAC address of an Ethernet Packet Filter, Table 7.5.2.2-3); "Two IEs with the same IE type shall be present to represent UE IPv4
+/// Address Pool Identity and UE IPv6 Address Pool Identity" (Create PDR); "Two IEs with the same IE type may be included" (the MPQUIC
+/// Address Information of the MPQUIC Parameters); "Two IEs with the same IE type may be present to report changes of access availability
+/// for both 3GPP and non-3GPP accesses" (the Access Availability Information of a Session Modification Request) and "Up to two IEs"
+/// (the Access Availability Report). Clause 7.6.10 keeps only that many; the ones beyond are reported as `TooManyInstances`.
+const MAX_REPEATS: [(&str, u16, usize); 5] = [
+    (
+        "Ethernet Packet Filter",
+        <pfcp_ie::MacAddress as pfcp_ie::Ie>::TYPE,
+        16,
+    ),
+    (
+        "Create PDR",
+        <pfcp_ie::UeIpAddressPoolIdentity as pfcp_ie::Ie>::TYPE,
+        2,
+    ),
+    (
+        "MPQUIC Parameters",
+        <pfcp_ie::MpquicAddressInformation as pfcp_ie::Ie>::TYPE,
+        2,
+    ),
+    (
+        "PFCP Session Modification Request",
+        <pfcp_ie::AccessAvailabilityInformation as pfcp_ie::Ie>::TYPE,
+        2,
+    ),
+    (
+        "Access Availability Report",
+        <pfcp_ie::AccessAvailabilityInformation as pfcp_ie::Ie>::TYPE,
+        2,
+    ),
+];
+
 /// The IE that is only allowed with some values of another IE of its group, as (the group, the IE, the IE that decides, the values of it
 /// that allow the IE): the Transport Mode "shall be present ... if the Steering Functionality is set to the MPQUIC-UDP, MPQUIC-IP or
 /// MPQUIC-E functionality. In all other cases, this IE shall be absent" (Table 7.5.2.8-1). The value is in the low nibble of the first
@@ -541,6 +575,15 @@ fn check_fields(
     }
     if parent == "Create MAR" {
         check_mar(ies, c);
+    }
+    for &(group, ie_type, most) in &MAX_REPEATS {
+        if parent == group && ies.iter().filter(|ie| ie.ie_type == ie_type).count() > most {
+            c.findings.push(Finding {
+                parent,
+                ie_type,
+                kind: FindingKind::TooManyInstances(most),
+            });
+        }
     }
     for &(group, ie_type) in &ONE_PROTOCOL {
         if parent == group {

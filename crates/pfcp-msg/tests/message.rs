@@ -1174,6 +1174,77 @@ fn a_pdi_with_a_traffic_endpoint_has_none_of_the_endpoint_ies() {
 }
 
 #[test]
+fn the_tables_that_limit_the_instances_of_an_ie_are_kept_to() {
+    // clause 7.6.10: "When the number of repetitions of information elements is specified, only the contents of specified repeated
+    // information elements shall be handled"
+    fn sample<T: Ie>() -> T {
+        T::decode_value(&sample_value(T::TYPE).expect("a sample")).unwrap()
+    }
+    let too_many = |c: &Check, ie_type: u16, most: usize| {
+        c.findings
+            .iter()
+            .any(|f| f.ie_type == ie_type && f.kind == FindingKind::TooManyInstances(most))
+    };
+    // up to 16 MAC addresses in an Ethernet Packet Filter (Table 7.5.2.2-3)
+    let filter = |n: usize| {
+        let mut f = EthernetPacketFilter::new();
+        f.mac_address = (0..n).map(|_| sample::<MacAddress>()).collect();
+        let mut pdi = Pdi::new(SourceInterface::ACCESS);
+        pdi.ethernet_packet_filter = vec![f];
+        let mut pdr = CreatePdr::new(PdrId(1), pdi);
+        pdr.precedence = Some(Precedence(100));
+        let mut req = minimal_session_establishment();
+        req.create_pdr = vec![pdr];
+        Message::session(Seid(0), seq(5), Body::SessionEstablishmentRequest(req))
+            .check(Interface::N4)
+            .unwrap()
+    };
+    assert!(!too_many(&filter(16), MacAddress::TYPE, 16));
+    assert!(too_many(&filter(17), MacAddress::TYPE, 16));
+    // two UE IP address Pool Identities in a Create PDR
+    let pools = |n: usize| {
+        let mut pdr = CreatePdr::new(PdrId(1), Pdi::new(SourceInterface::ACCESS));
+        pdr.precedence = Some(Precedence(100));
+        pdr.ue_ip_address_pool_identity = (0..n)
+            .map(|_| sample::<UeIpAddressPoolIdentity>())
+            .collect();
+        let mut req = minimal_session_establishment();
+        req.create_pdr = vec![pdr];
+        Message::session(Seid(0), seq(5), Body::SessionEstablishmentRequest(req))
+            .check(Interface::N4)
+            .unwrap()
+    };
+    assert!(!too_many(&pools(2), UeIpAddressPoolIdentity::TYPE, 2));
+    assert!(too_many(&pools(3), UeIpAddressPoolIdentity::TYPE, 2));
+    // two Access Availability Informations in a Session Modification Request, for the 3GPP and the non-3GPP access
+    let access = |n: usize| {
+        let mut req = SessionModificationRequest::new();
+        req.access_availability_information = (0..n)
+            .map(|_| sample::<AccessAvailabilityInformation>())
+            .collect();
+        Message::session(Seid(1), seq(6), Body::SessionModificationRequest(req))
+            .check(Interface::N4)
+            .unwrap()
+    };
+    assert!(!too_many(
+        &access(2),
+        AccessAvailabilityInformation::TYPE,
+        2
+    ));
+    assert!(too_many(&access(3), AccessAvailabilityInformation::TYPE, 2));
+    // and a sender is stopped
+    let mut req = SessionModificationRequest::new();
+    req.access_availability_information = (0..3)
+        .map(|_| sample::<AccessAvailabilityInformation>())
+        .collect();
+    assert!(matches!(
+        Message::session(Seid(1), seq(6), Body::SessionModificationRequest(req))
+            .encode_for(Interface::N4),
+        Err(SendError::NotApplicable(_))
+    ));
+}
+
+#[test]
 fn the_smf_names_one_n6_delay_measurement_protocol() {
     // "One and only one bit shall be set to "1" when this IE is used by the SMF to indicate the N6 delay measurement protocol to use"
     // (clause 8.2.246); the UPF's own list (Association Setup Request) may have several

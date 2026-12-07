@@ -86,6 +86,11 @@ pub enum FindingKind {
     /// The IE is present together with the IE of this type, which the specification excludes ("When this IE is present, the Transport
     /// Level Marking IE shall not be present", Table 7.5.2.3-2). Both stay in their fields.
     ExcludedBy(u16),
+    /// The IE occurs more often than its table allows (the value is the most instances): up to 16 MAC addresses in an Ethernet Packet
+    /// Filter, two UE IP address Pool Identities in a Create PDR, two MPQUIC Address Informations, two Access Availability
+    /// Informations. Clause 7.6.10: "only the contents of specified repeated information elements shall be handled". All instances stay
+    /// in their field, the receiver uses the first ones.
+    TooManyInstances(usize),
     /// The IE is in a response whose Cause rejects the request. Clause 7.2.3.2: "Only the Cause IE at message level shall be included
     /// in the response if the Cause contains a value that indicates that the request is not accepted", except the Node ID, the Offending
     /// IE and (in session related messages) the Load Control Information, Overload Control Information and Failed Rule ID IEs, and the
