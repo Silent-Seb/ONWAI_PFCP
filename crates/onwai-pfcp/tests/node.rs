@@ -1710,12 +1710,15 @@ fn a_node_related_response_never_carries_a_message_priority() {
     let mut up = Peer::new(2, Role::UserPlane, 1, |_| {});
     // a PFD Management Request from a peer without association is answered with Cause 72; the request has MP set although the header of a
     // node related message has none (Figure 7.2.2.2-1)
-    let mut m = Message::node(
+    // (our encoder refuses such a message, so the octets are patched: the MP flag and the priority in the last header octet)
+    let m = Message::node(
         SeqNo::new(5).unwrap(),
         Body::PfdManagementRequest(onwai_pfcp::msg::PfdManagementRequest::new()),
     );
-    m.header.priority = Some(onwai_pfcp::msg::wire::Priority::new(3).unwrap());
-    up.node.handle_datagram(now, addr(1), &m.encode().unwrap());
+    let mut datagram = m.encode().unwrap();
+    datagram[0] |= 0x02;
+    datagram[7] = 3 << 4;
+    up.node.handle_datagram(now, addr(1), &datagram);
     let sent: Vec<Vec<u8>> = up
         .node
         .drain_output()

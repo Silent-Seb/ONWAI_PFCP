@@ -1401,15 +1401,17 @@ fn a_node_related_message_has_no_priority_and_is_not_bundled() {
     };
     let plain = delivered(only(receive(&heartbeat(0x20, 0x00), Interface::N4)));
     assert!(plain.notes.is_empty(), "{:?}", plain.notes);
-    // MP set: the priority is not one, and the message still goes back byte for byte
+    // MP set: the priority is not one; the receiver notes it and delivers the message, a sender is refused (encoding is strict)
     let mp = delivered(only(receive(&heartbeat(0x22, 0x30), Interface::N4)));
     assert_eq!(mp.notes, vec![Note::PriorityOnNodeMessage]);
-    assert_eq!(mp.message.encode().unwrap(), heartbeat(0x22, 0x30));
-    // a sender is refused
+    assert!(mp.message.encode().is_err());
     assert!(matches!(
         mp.message.encode_for(Interface::N4),
         Err(SendError::Encode(_))
     ));
+    // found by the fuzzer: MP and FO both set on a Heartbeat Request is delivered, but neither encoder writes it back
+    let both = delivered(only(receive(&heartbeat(0x26, 0x00), Interface::N4)));
+    assert!(both.message.encode().is_err());
     // two node related messages in one datagram
     let mut two = heartbeat(0x24, 0x00);
     two.extend(heartbeat(0x20, 0x00));

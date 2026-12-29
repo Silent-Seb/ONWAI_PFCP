@@ -142,6 +142,16 @@ impl Message {
                 "a node related message has no SEID"
             }));
         }
+        // "The PFCP message header for the node related messages shall not contain the SEID field" and has MP = 0 (clause 7.2.2.2): the
+        // message priority is a field of the session header only
+        if !matches!(self.body, Body::Unknown { .. })
+            && self.header.priority.is_some()
+            && !is_session_related(t)
+        {
+            return Err(header_error(
+                "a node related message has no message priority (MP = 0)",
+            ));
+        }
         let mut h = self.header;
         h.message_type = t;
         h.follow_on = follow_on;
@@ -155,7 +165,7 @@ impl Message {
     }
 
     /// Encode the message (header, then the IEs in the order of the specification's table, then the `extra` ones). The flags must fit
-    /// the type: a session related message needs a SEID, a node related one has none.
+    /// the type: a session related message needs a SEID, a node related one has none and no message priority.
     pub fn encode(&self) -> Result<Vec<u8>, MsgError> {
         self.encode_one(false)
     }
@@ -176,13 +186,6 @@ impl Message {
                 message_type: t,
                 interface,
             });
-        }
-        // "The PFCP message header for the node related messages shall not contain the SEID field" and has MP = 0 (clause 7.2.2.2): the
-        // message priority is a field of the session header only
-        if self.header.priority.is_some() && !is_session_related(t) {
-            return Err(SendError::Encode(header_error(
-                "a node related message has no message priority (MP = 0)",
-            )));
         }
         let ies = self.ies().map_err(SendError::Encode)?;
         let mut c = check_message_ies(t, &ies, interface);
