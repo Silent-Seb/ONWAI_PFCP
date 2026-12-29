@@ -84,7 +84,8 @@ pub enum FindingKind {
     /// reported, not removed: the typed field holds it.
     NotOnThisInterface(crate::Interface),
     /// The IE is present together with the IE of this type, which the specification excludes ("When this IE is present, the Transport
-    /// Level Marking IE shall not be present", Table 7.5.2.3-2). Both stay in their fields.
+    /// Level Marking IE shall not be present", Table 7.5.2.3-2; the Query URR IE next to the QAURR flag of the PFCPSMReq-Flags, Table
+    /// 7.5.4.1-1 NOTE 3). Both stay in their fields.
     ExcludedBy(u16),
     /// The IE occurs more often than its table allows (the value is the most instances): up to 16 MAC addresses in an Ethernet Packet
     /// Filter, two UE IP address Pool Identities in a Create PDR, two MPQUIC Address Informations, two Access Availability

@@ -1245,6 +1245,38 @@ fn the_tables_that_limit_the_instances_of_an_ie_are_kept_to() {
 }
 
 #[test]
+fn the_query_all_urrs_flag_and_the_query_urr_ie_exclude_each_other() {
+    // "NOTE 3: The QAURR (Query All URRs) flag in the PFCPSMReq-Flags IE and the Query URR IE are exclusive from each other in a PFCP
+    // Session Modification Request" (Table 7.5.4.1-1)
+    let message = |flags: Option<PfcpSmReqFlags>, query: bool| {
+        let mut req = SessionModificationRequest::new();
+        req.pfcpsmreq_flags = flags;
+        if query {
+            req.query_urr = vec![QueryUrr::new(UrrId(1))];
+        }
+        Message::session(Seid(1), seq(7), Body::SessionModificationRequest(req))
+    };
+    let qaurr = PfcpSmReqFlags::default().with(PfcpSmReqFlags::QAURR);
+    let drobu = PfcpSmReqFlags::default().with(PfcpSmReqFlags::DROBU);
+    assert!(
+        message(Some(qaurr.clone()), false)
+            .encode_for(Interface::N4)
+            .is_ok()
+    );
+    assert!(message(None, true).encode_for(Interface::N4).is_ok());
+    // another flag next to a Query URR is fine
+    assert!(message(Some(drobu), true).encode_for(Interface::N4).is_ok());
+    let Err(SendError::NotApplicable(findings)) =
+        message(Some(qaurr), true).encode_for(Interface::N4)
+    else {
+        panic!("sent the QAURR flag together with a Query URR")
+    };
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].ie_type, QueryUrr::IE_TYPE);
+    assert_eq!(findings[0].kind, FindingKind::ExcludedBy(49));
+}
+
+#[test]
 fn the_smf_names_one_n6_delay_measurement_protocol() {
     // "One and only one bit shall be set to "1" when this IE is used by the SMF to indicate the N6 delay measurement protocol to use"
     // (clause 8.2.246); the UPF's own list (Association Setup Request) may have several

@@ -194,6 +194,16 @@ const DYNAMIC_ID_ONLY: [(&str, u16); 6] = [
     ("Update QER", <pfcp_ie::QerId as pfcp_ie::Ie>::TYPE),
 ];
 
+/// An IE that its group may not have while a trigger is there, as (the group, the trigger, the IE that is excluded, the type of the IE
+/// that excludes it, for the report): "NOTE 3: The QAURR (Query All URRs) flag in the PFCP SMReq-Flags IE and the Query URR IE are
+/// exclusive from each other in a PFCP Session Modification Request" (Table 7.5.4.1-1). A breach is `ExcludedBy` the excluding IE.
+const EXCLUDED_BY_TRIGGER: [(&str, Trigger, u16, u16); 1] = [(
+    "PFCP Session Modification Request",
+    Trigger::Bit(<pfcp_ie::PfcpSmReqFlags as pfcp_ie::Ie>::TYPE, 0, 0x04),
+    <crate::QueryUrr as crate::Member>::IE_TYPE,
+    <pfcp_ie::PfcpSmReqFlags as pfcp_ie::Ie>::TYPE,
+)];
+
 const REQUIRES: &[(&str, Trigger, u16)] = &[
     (
         "Create MAR",
@@ -613,6 +623,16 @@ fn check_fields(
                 parent,
                 ie_type: ie,
                 kind: FindingKind::ExcludedBy(decider),
+            });
+        }
+    }
+    for &(group, trigger, excluded, by) in &EXCLUDED_BY_TRIGGER {
+        if parent == group && triggered(trigger, ies) && ies.iter().any(|ie| ie.ie_type == excluded)
+        {
+            c.findings.push(Finding {
+                parent,
+                ie_type: excluded,
+                kind: FindingKind::ExcludedBy(by),
             });
         }
     }
