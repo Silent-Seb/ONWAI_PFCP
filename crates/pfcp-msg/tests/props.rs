@@ -215,7 +215,10 @@ fn message_on(i: Interface, session: bool) -> impl Strategy<Value = Vec<u8>> {
             } else {
                 Header::node(spec.message_type, SeqNo::new(seq).unwrap())
             };
-            h.priority = priority.map(|p| Priority::new(p).unwrap());
+            // the header of a node related message has no priority (clause 7.2.2.2)
+            if is_session_related(spec.message_type) {
+                h.priority = priority.map(|p| Priority::new(p).unwrap());
+            }
             let mut w = Writer::new();
             h.encode(body.len(), &mut w).unwrap();
             w.put_bytes(&body);

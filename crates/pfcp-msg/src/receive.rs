@@ -15,6 +15,11 @@ pub enum Note {
     SeidFlag { expected: bool },
     /// The Follow-On flag was set on the last message of the datagram.
     FollowOnWithoutMessage,
+    /// A node related message has the MP flag set. Clause 7.2.2.2 gives it MP = 0 (the header has no priority field, the octet is
+    /// spare), so the priority read from it is not a priority. It is kept in the header so that the message is written back unchanged.
+    PriorityOnNodeMessage,
+    /// A node related message came in a datagram with other messages: "PFCP node related messages shall not be bundled" (clause 6.5).
+    NodeMessageBundled,
 }
 
 /// A message that can be used.
@@ -108,6 +113,7 @@ fn frame(
     interface: Interface,
     trailing_octets: bool,
     fo_dangling: bool,
+    bundled: bool,
 ) -> Received {
     let h = f.header;
     let t = h.message_type;
@@ -139,6 +145,14 @@ fn frame(
     }
     if fo_dangling {
         notes.push(Note::FollowOnWithoutMessage);
+    }
+    if !is_session_related(t) {
+        if h.priority.is_some() {
+            notes.push(Note::PriorityOnNodeMessage);
+        }
+        if bundled || h.follow_on {
+            notes.push(Note::NodeMessageBundled);
+        }
     }
     let rejection = !is_request(t) && cause_of(&ies).is_some_and(|c| c.is_rejection());
     let check = check_message_ies(t, &ies, interface);
@@ -201,7 +215,7 @@ pub fn receive(buf: &[u8], interface: Interface) -> Vec<Received> {
         if (trailing && last) || dangling {
             rest_error = None;
         }
-        out.push(frame(f, interface, trailing, dangling));
+        out.push(frame(f, interface, trailing, dangling, n > 1));
     }
     if let Some(e) = rest_error {
         out.push(match e {

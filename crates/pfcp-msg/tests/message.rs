@@ -1395,6 +1395,35 @@ fn the_companions_of_a_trigger_inside_a_group_are_required() {
 }
 
 #[test]
+fn a_node_related_message_has_no_priority_and_is_not_bundled() {
+    // clause 7.2.2.2: the header of a node related message has MP = 0 and FO = 0; clause 6.5: node related messages are not bundled
+    let heartbeat = |flags: u8, spare: u8| {
+        let mut v = vec![flags, 0x01, 0x00, 0x0c, 0x00, 0x00, 0x01, spare];
+        v.extend_from_slice(&[0x00, 0x60, 0x00, 0x04, 0x00, 0x00, 0x00, 0x01]);
+        v
+    };
+    let plain = delivered(only(receive(&heartbeat(0x20, 0x00), Interface::N4)));
+    assert!(plain.notes.is_empty(), "{:?}", plain.notes);
+    // MP set: the priority is not one, and the message still goes back byte for byte
+    let mp = delivered(only(receive(&heartbeat(0x22, 0x30), Interface::N4)));
+    assert_eq!(mp.notes, vec![Note::PriorityOnNodeMessage]);
+    assert_eq!(mp.message.encode().unwrap(), heartbeat(0x22, 0x30));
+    // a sender is refused
+    assert!(matches!(
+        mp.message.encode_for(Interface::N4),
+        Err(SendError::Encode(_))
+    ));
+    // two node related messages in one datagram
+    let mut two = heartbeat(0x24, 0x00);
+    two.extend(heartbeat(0x20, 0x00));
+    let out = receive(&two, Interface::N4);
+    assert_eq!(out.len(), 2);
+    for r in out {
+        assert_eq!(delivered(r).notes, vec![Note::NodeMessageBundled]);
+    }
+}
+
+#[test]
 fn the_smf_names_one_n6_delay_measurement_protocol() {
     // "One and only one bit shall be set to "1" when this IE is used by the SMF to indicate the N6 delay measurement protocol to use"
     // (clause 8.2.246); the UPF's own list (Association Setup Request) may have several

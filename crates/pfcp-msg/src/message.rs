@@ -177,6 +177,13 @@ impl Message {
                 interface,
             });
         }
+        // "The PFCP message header for the node related messages shall not contain the SEID field" and has MP = 0 (clause 7.2.2.2): the
+        // message priority is a field of the session header only
+        if self.header.priority.is_some() && !is_session_related(t) {
+            return Err(SendError::Encode(header_error(
+                "a node related message has no message priority (MP = 0)",
+            )));
+        }
         let ies = self.ies().map_err(SendError::Encode)?;
         let mut c = check_message_ies(t, &ies, interface);
         // the conditional IEs that depend on the Cause alone (UP F-SEID with success, Offending IE with a missing or faulty IE, ...)
