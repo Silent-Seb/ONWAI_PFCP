@@ -97,6 +97,9 @@ def check(pcap):
 
     for pkt in js:
         frame = pkt["_source"]["layers"]["frame"]["frame.number"]
+        # a real capture holds other protocols too (GTP-U, HTTP/2, NGAP): only the frames Wireshark reads as PFCP are judged
+        if "pfcp" not in pkt["_source"]["layers"]:
+            continue
         walk(pkt["_source"]["layers"], frame)
 
     def fields(name):

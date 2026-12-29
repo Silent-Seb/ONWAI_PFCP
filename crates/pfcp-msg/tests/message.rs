@@ -1331,18 +1331,15 @@ fn the_companions_of_a_trigger_inside_a_group_are_required() {
         &qos(vec![periodic_frequency, delay, raw(64, vec![0, 0, 0, 5])]),
         64
     ));
-    // a Create FAR that forwards needs its Forwarding Parameters (Table 7.5.2.3-1)
-    let far = |apply: u8, extra: Vec<RawIe>| {
-        let mut inner = vec![raw(108, vec![0, 0, 0, 1]), raw(44, vec![apply, 0])];
-        inner.extend(extra);
-        check(50, vec![raw(3, tlv_of(&inner))])
-    };
-    assert!(lacks(&far(0x02, vec![]), 4));
-    assert!(!lacks(&far(0x01, vec![]), 4));
-    assert!(!lacks(
-        &far(0x02, vec![raw(4, tlv_of(&[raw(42, vec![1])]))]),
-        4
-    ));
+    // a Create FAR that forwards is not refused for lacking Forwarding Parameters: real traffic sends it that way
+    let far = check(
+        50,
+        vec![raw(
+            3,
+            tlv_of(&[raw(108, vec![0, 0, 0, 1]), raw(44, vec![0x02, 0])]),
+        )],
+    );
+    assert!(!lacks(&far, 4));
     // a Usage Report of a Session Report Request has its Start Time (75) and End Time (76), except for START, STOPT and MACAR
     // (Table 7.5.8.3-1)
     let report = |trigger: Vec<u8>, times: bool| {

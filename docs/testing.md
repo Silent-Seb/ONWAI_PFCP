@@ -93,8 +93,15 @@ Each has a test that fails without the fix; none of them was found by scapy, Wir
 
 ## Real traces
 
-There are **none yet**. No public PFCP capture could be found (the Wireshark sample captures page has none; the dissector's own test
-suite builds its traffic with scapy), so every oracle above is a *library* oracle, not a field one. Captures of 4G CUPS (Sxa/Sxb) and
+There is **one lab capture** (a real SMF and UPF on N4: association setup, a session establishment with two PDRs and two FARs, a
+modification; 6 PFCP messages), supplied by the user and kept **outside the repository**, so the tests do not run it. By hand it was
+run through `decode_capture`, `tools/check_wireshark.py` and `tools/check_scapy.py`: the library reports nothing but the IE 116 that
+the release of the sender still had in the Association Setup Response (removed from the specification, kept and written back),
+Wireshark reads no malformed message and scapy rebuilds every message octet for octet. It also showed that a rule we had added
+(Forwarding Parameters required for FORW) rejects traffic that is in use, which is why it is gone, and that real senders set the spare
+bits of the Node ID (the library ignores them, so a re-encoded message is not byte-identical in those bits). It holds none of the
+cases of the **verify** points below. Apart from it, no public PFCP capture could be found (the Wireshark sample captures page has none; the dissector's own test
+suite builds its traffic with scapy), so every oracle above is a *library* oracle, not a field one. More captures of 4G CUPS (Sxa/Sxb) and
 5G N4 from a lab are the missing piece, and especially for the points marked **verify** in the IE documentation (Redirect Information
 "Port" form, IP Address and Port Number Replacement flag octets, L2TP Proxy Authen ID width, and whether PMF Address Information
 has its ports when only the MAC flag is set), which the specification leaves ambiguous and only a real implementation settles. To add one:

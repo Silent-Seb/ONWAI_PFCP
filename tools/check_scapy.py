@@ -37,6 +37,9 @@ def unknown_ies(layer):
 def check(pcap):
     problems, unknown, count = [], set(), 0
     for n, pkt in enumerate(rdpcap(pcap), 1):
+        # a real capture holds other protocols too: only the UDP datagrams of port 8805 are PFCP
+        if UDP not in pkt or 8805 not in (pkt[UDP].sport, pkt[UDP].dport):
+            continue
         data = bytes(pkt[UDP].payload)
         pos = 0
         while pos < len(data):  # bundled messages (clause 6.5): scapy does not split them

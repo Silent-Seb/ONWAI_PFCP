@@ -310,12 +310,9 @@ const REQUIRES: &[(&str, Trigger, u16)] = &[
         USAGE_REPORT_WITH_TIMES,
         <pfcp_ie::EndTime as pfcp_ie::Ie>::TYPE,
     ),
-    // "Forwarding Parameters: shall be present when the Apply Action requests the packets to be forwarded" (Table 7.5.2.3-1)
-    (
-        "Create FAR",
-        Trigger::Bit(44, 0, 0x02),
-        <crate::ForwardingParameters as crate::Member>::IE_TYPE,
-    ),
+    // Not here: "Forwarding Parameters: shall be present when the Apply Action requests the packets to be forwarded" (Table 7.5.2.3-1).
+    // A capture of a real SMF and UPF sends a Create FAR with FORW and no Forwarding Parameters (and the UPF accepts it), so the rule
+    // would reject traffic that is in use; it is left to the application.
     (
         "Create MAR",
         Trigger::ValueIn(

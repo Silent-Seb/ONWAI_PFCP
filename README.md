@@ -290,7 +290,7 @@ T1, N1 and the heartbeat interval are implementation-specific in TS 29.244 §6.4
 
 TS 29.244 v20.1.0 (local); related documents and their status are in [`docs/specs.md`](docs/specs.md). PFCP has no formal grammar to generate a foreign codec from, so the
 oracles are other implementations (scapy's PFCP layer, Wireshark's dissector) and hand-built vectors from the specification's figures: [`docs/testing.md`](docs/testing.md) lists the layers
-and what they found. Real field captures are still missing; the way to add one is in that document.
+and what they found. One lab capture of a real SMF and UPF on N4 (6 PFCP messages, kept outside the repository) decodes with nothing but the removed IE 116 reported, and Wireshark and scapy agree with it; it does not hold the cases of the four **verify** points, so real field captures that do are still wanted; the way to add one is in that document.
 
 ## Building and testing
 
