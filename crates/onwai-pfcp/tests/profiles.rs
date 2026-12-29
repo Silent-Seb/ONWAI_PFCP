@@ -276,6 +276,7 @@ fn fivegs_reports() {
         0,
         UsageReportTrigger::new().with(UsageReportTrigger::VOLTH),
         volume,
+        Some((NtpTimestamp(1_000), NtpTimestamp(2_000))),
     )]);
     check_on(
         Interface::N4,
@@ -283,8 +284,12 @@ fn fivegs_reports() {
         Seid(0x1001),
     );
     let mut del = SessionDeletionResponse::new(Cause::REQUEST_ACCEPTED);
-    del.usage_report
-        .push(fivegs::final_usage_report(1, 1, volume));
+    del.usage_report.push(fivegs::final_usage_report(
+        1,
+        1,
+        volume,
+        (NtpTimestamp(1_000), NtpTimestamp(2_000)),
+    ));
     check_on(
         Interface::N4,
         Body::SessionDeletionResponse(del),
@@ -602,6 +607,7 @@ fn a_pdu_session_from_establishment_to_deletion_on_two_nodes() {
             total_volume: Some(4096),
             ..Default::default()
         },
+        (NtpTimestamp(1_000), NtpTimestamp(2_000)),
     ));
     upf.node
         .respond_session(

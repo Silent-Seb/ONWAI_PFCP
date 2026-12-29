@@ -164,6 +164,7 @@ pub async fn serve_up(mut ep: Endpoint, verbose: bool) {
                                     downlink_volume: Some(3072),
                                     ..Default::default()
                                 },
+                                (NtpTimestamp(1_000), NtpTimestamp(2_000)),
                             ));
                         }
                         (s.ids.response_seid(), Body::SessionDeletionResponse(resp))

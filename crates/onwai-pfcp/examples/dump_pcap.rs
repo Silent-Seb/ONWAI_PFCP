@@ -173,6 +173,7 @@ impl Net {
                             downlink_volume: Some(3072),
                             ..Default::default()
                         },
+                        (NtpTimestamp(1_000), NtpTimestamp(2_000)),
                     ));
                     (
                         ids.unwrap().response_seid(),

@@ -109,6 +109,7 @@ def main():
         IE_PDR_Id(id=2), IE_DownlinkDataServiceInformation(QFII=1, qfi_val=9)]), seid=0x1001))
     out("session_report_request_usar_load_overload", "N4", node(6, 56, IE_ReportType(USAR=1),
         IE_UsageReport_SRR(IE_list=[IE_URR_Id(id=1), IE_UR_SEQN(number=0), IE_UsageReportTrigger(VOLTH=1),
+                                    IE_StartTime(timestamp=1000), IE_EndTime(timestamp=2000),
                                     IE_VolumeMeasurement(TOVOL=1, ULVOL=1, DLVOL=1, total=3000, uplink=1000, downlink=2000)]),
         IE_LoadControlInformation(IE_list=[IE_SequenceNumber(number=7), IE_Metric(metric=40)]),
         IE_OverloadControlInformation(IE_list=[IE_SequenceNumber(number=3), IE_Metric(metric=20),
@@ -118,6 +119,7 @@ def main():
     out("session_deletion_request", "N4", node(3, 54, seid=0x2001))
     out("session_deletion_response_usage", "N4", node(3, 55, IE_Cause(cause=1),
         IE_UsageReport_SDR(IE_list=[IE_URR_Id(id=1), IE_UR_SEQN(number=1), IE_UsageReportTrigger(TERMR=1),
+                                    IE_StartTime(timestamp=1000), IE_EndTime(timestamp=2000),
                                     IE_VolumeMeasurement(TOVOL=1, total=4096)]), seid=0x1001))
 
 

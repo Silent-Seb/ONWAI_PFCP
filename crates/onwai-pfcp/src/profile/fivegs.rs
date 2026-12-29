@@ -5,9 +5,9 @@
 
 use pfcp_msg::ie::IeError;
 use pfcp_msg::ie::{
-    ApnDnn, DestinationInterface, Fseid, Fteid, NetworkInstance, NodeId, PdnType, QerId, Qfi,
-    ReportType, Snssai, SnssaiIe, SourceInterface, UeIpAddress, UrSeqn, UrrId, UsageReportTrigger,
-    VolumeMeasurement,
+    ApnDnn, DestinationInterface, EndTime, Fseid, Fteid, NetworkInstance, NodeId, NtpTimestamp,
+    PdnType, QerId, Qfi, ReportType, Snssai, SnssaiIe, SourceInterface, StartTime, UeIpAddress,
+    UrSeqn, UrrId, UsageReportTrigger, VolumeMeasurement,
 };
 use pfcp_msg::ie::{PdrId, Precedence};
 use pfcp_msg::{
@@ -126,23 +126,32 @@ pub fn session_deletion() -> SessionDeletionRequest {
 }
 
 /// A volume usage report for a URR (clause 7.5.8.3 / 7.5.7.2): `trigger` says why it is sent, `seqn` is the report's sequence number
-/// for this URR (UR-SEQN, starting at 0), the volumes are in octets.
+/// for this URR (UR-SEQN, starting at 0), the volumes are in octets. `period` is when the collection of the information started and
+/// ended (Start Time, End Time): "shall be present, except if the Usage Report Trigger indicates 'Start of Traffic', 'Stop of Traffic'
+/// or 'MAC Addresses Reporting'" (Table 7.5.8.3-1), so pass `None` only for those triggers (the message is refused otherwise).
 pub fn usage_report(
     urr: u32,
     seqn: u32,
     trigger: UsageReportTrigger,
     volume: VolumeMeasurement,
+    period: Option<(NtpTimestamp, NtpTimestamp)>,
 ) -> UsageReportSessionReportRequest {
     let mut u = UsageReportSessionReportRequest::new(UrrId(urr), UrSeqn(seqn), trigger);
     u.volume_measurement = Some(volume);
+    if let Some((start, end)) = period {
+        u.start_time = Some(StartTime(start));
+        u.end_time = Some(EndTime(end));
+    }
     u
 }
 
-/// The usage report of the Session Deletion Response (the final report of a URR, trigger TERMR).
+/// The usage report of the Session Deletion Response (the final report of a URR, trigger TERMR). `period` is the Start Time and End Time
+/// of the collection, which this report always carries (Table 7.5.7.2-1).
 pub fn final_usage_report(
     urr: u32,
     seqn: u32,
     volume: VolumeMeasurement,
+    period: (NtpTimestamp, NtpTimestamp),
 ) -> UsageReportSessionDeletionResponse {
     let mut u = UsageReportSessionDeletionResponse::new(
         UrrId(urr),
@@ -150,6 +159,8 @@ pub fn final_usage_report(
         UsageReportTrigger::new().with(UsageReportTrigger::TERMR),
     );
     u.volume_measurement = Some(volume);
+    u.start_time = Some(StartTime(period.0));
+    u.end_time = Some(EndTime(period.1));
     u
 }
 

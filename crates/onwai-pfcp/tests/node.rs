@@ -2655,6 +2655,8 @@ fn n6_delay_measurement_instances_are_replaced_stopped_and_added_by_id() {
             leaf(<MeasurementEndpointAddress as Ie>::TYPE),
             leaf(<NetworkInstance as Ie>::TYPE),
             leaf(<MeasurementReportingType as Ie>::TYPE),
+            // the sample reports periodically, which needs the period (Table 7.4.4.1.4-1)
+            leaf(<MeasurementPeriod as Ie>::TYPE),
         ];
         for _ in 0..protocols {
             ies.push(leaf(<N6DelayMeasurementProtocols as Ie>::TYPE));

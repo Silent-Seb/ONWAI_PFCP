@@ -58,7 +58,7 @@ const ID_ONLY_REMOVES: [(u16, u16); 2] = [
 /// excludes, the IE that is excluded). "When this IE [Extended Transport Level Marking] is present, the Transport Level Marking IE
 /// shall not be present" (Table 7.5.2.3-2 of the Forwarding Parameters). Conditions that need other state are not here (the steering
 /// mode is judged by `check_mar`).
-const EXCLUSIONS: [(&str, u16, u16); 6] = [
+const EXCLUSIONS: [(&str, u16, u16); 7] = [
     (
         "Forwarding Parameters",
         <crate::ExtendedTransportLevelMarking as crate::Member>::IE_TYPE,
@@ -86,6 +86,12 @@ const EXCLUSIONS: [(&str, u16, u16); 6] = [
         "PDI",
         <pfcp_ie::TrafficEndpointId as pfcp_ie::Ie>::TYPE,
         <pfcp_ie::UeIpAddress as pfcp_ie::Ie>::TYPE,
+    ),
+    // "NOTE 3: SDF Filter IE(s) shall not be present if Ethernet Packet Filter IE(s) is present" (Table 7.5.2.2-2 of the PDI)
+    (
+        "PDI",
+        <crate::EthernetPacketFilter as crate::Member>::IE_TYPE,
+        <pfcp_ie::SdfFilter as pfcp_ie::Ie>::TYPE,
     ),
     // "NOTE 2: The Threshold Values IE and the Steering Mode Indicator IE shall not be present together" (Table 7.5.2.8-1).
     (
@@ -144,12 +150,19 @@ const ONLY_WITH_VALUE: [(&str, u16, u16, &[u8]); 1] = [(
 /// Measurement Information IE or the N6 Delay Measurement Failure Information IE shall be present" (Table 7.4.5.1.8-1) and "NOTE: Either a
 /// Measurement Period or a Traffic Parameter Threshold shall be present" (Table 7.5.2.9-5). Absent all of them, the first is reported as
 /// a conditional IE that is missing.
-const AT_LEAST_ONE_OF: [(&str, [u16; 2]); 2] = [
+const AT_LEAST_ONE_OF: [(&str, [u16; 2]); 3] = [
     (
         "N6 Delay Measurement Report (PFCP Node Report Request)",
         [
             <pfcp_ie::N6DelayMeasurementInformation as pfcp_ie::Ie>::TYPE,
             <pfcp_ie::N6DelayMeasurementFailureInformation as pfcp_ie::Ie>::TYPE,
+        ],
+    ),
+    (
+        "GTP-U Path QoS Control Information",
+        [
+            <pfcp_ie::RemoteGtpuPeer as pfcp_ie::Ie>::TYPE,
+            <pfcp_ie::GtpuPathInterfaceType as pfcp_ie::Ie>::TYPE,
         ],
     ),
     (
@@ -180,6 +193,10 @@ enum Trigger {
     ValueIn(u16, &'static [u8]),
     /// Both of these are there.
     Both(&'static Trigger, &'static Trigger),
+    /// At least one of these is there.
+    Either(&'static Trigger, &'static Trigger),
+    /// This is not there.
+    Not(&'static Trigger),
 }
 
 /// The rules the CP function provisions (Create / Update) have a dynamic ID: with bit 8 of the ID set it names a rule predefined in the
@@ -204,7 +221,101 @@ const EXCLUDED_BY_TRIGGER: [(&str, Trigger, u16, u16); 1] = [(
     <pfcp_ie::PfcpSmReqFlags as pfcp_ie::Ie>::TYPE,
 )];
 
+/// A Usage Report with a trigger that is none of START (octet 5 bit 5), STOPT (octet 5 bit 6) and MACAR (octet 6 bit 7).
+const USAGE_REPORT_WITH_TIMES: Trigger = Trigger::Both(
+    &Trigger::Present(<pfcp_ie::UsageReportTrigger as pfcp_ie::Ie>::TYPE),
+    &Trigger::Not(&Trigger::Either(
+        &Trigger::Bit(<pfcp_ie::UsageReportTrigger as pfcp_ie::Ie>::TYPE, 0, 0x30),
+        &Trigger::Bit(<pfcp_ie::UsageReportTrigger as pfcp_ie::Ie>::TYPE, 1, 0x40),
+    )),
+);
+
 const REQUIRES: &[(&str, Trigger, u16)] = &[
+    // "Measurement Period: shall be present if the QoS Report Trigger indicates periodic reporting" (Table 7.4.4.1.3-1) and "... if the
+    // Measurement Reporting Type indicates periodic reporting" (Table 7.4.4.1.4-1)
+    (
+        "GTP-U Path QoS Control Information",
+        Trigger::Bit(<pfcp_ie::QosReportTrigger as pfcp_ie::Ie>::TYPE, 0, 0x01),
+        <pfcp_ie::MeasurementPeriod as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "N6 Delay Measurement Control Information",
+        Trigger::Bit(
+            <pfcp_ie::MeasurementReportingType as pfcp_ie::Ie>::TYPE,
+            0,
+            0x01,
+        ),
+        <pfcp_ie::MeasurementPeriod as pfcp_ie::Ie>::TYPE,
+    ),
+    // Table 7.5.2.9-3: "Reporting Thresholds: shall be present if the Reporting Frequency indicates event triggered QoS monitoring
+    // reporting is used and the Requested QoS Monitoring indicates UL and/or DL congestion information monitoring or UL and/or DL data
+    // rate monitoring"; "Measurement Period: shall be present if Periodic QoS monitoring reporting or, for packet delay monitoring, if
+    // Event Triggered QoS monitoring reporting is required". The Update SRR sends the full set again (Table 7.5.4.20-1).
+    (
+        "QoS Monitoring per QoS flow Control Information",
+        Trigger::Both(
+            &Trigger::Bit(<pfcp_ie::ReportingFrequency as pfcp_ie::Ie>::TYPE, 0, 0x01),
+            &Trigger::Bit(
+                <pfcp_ie::RequestedQosMonitoring as pfcp_ie::Ie>::TYPE,
+                0,
+                0xf0,
+            ),
+        ),
+        <pfcp_ie::ReportingThresholds as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "QoS Monitoring per QoS flow Control Information",
+        Trigger::Either(
+            &Trigger::Bit(<pfcp_ie::ReportingFrequency as pfcp_ie::Ie>::TYPE, 0, 0x02),
+            &Trigger::Both(
+                &Trigger::Bit(<pfcp_ie::ReportingFrequency as pfcp_ie::Ie>::TYPE, 0, 0x01),
+                &Trigger::Bit(
+                    <pfcp_ie::RequestedQosMonitoring as pfcp_ie::Ie>::TYPE,
+                    0,
+                    0x07,
+                ),
+            ),
+        ),
+        <pfcp_ie::MeasurementPeriod as pfcp_ie::Ie>::TYPE,
+    ),
+    // "Start Time" and "End Time: shall be present, except if the Usage Report Trigger indicates 'Start of Traffic', 'Stop of Traffic' or
+    // 'MAC Addresses Reporting'" (Tables 7.5.5.2-1, 7.5.7.2-1, 7.5.8.3-1)
+    (
+        "Usage Report (Session Modification Response)",
+        USAGE_REPORT_WITH_TIMES,
+        <pfcp_ie::StartTime as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "Usage Report (Session Modification Response)",
+        USAGE_REPORT_WITH_TIMES,
+        <pfcp_ie::EndTime as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "Usage Report (Session Deletion Response)",
+        USAGE_REPORT_WITH_TIMES,
+        <pfcp_ie::StartTime as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "Usage Report (Session Deletion Response)",
+        USAGE_REPORT_WITH_TIMES,
+        <pfcp_ie::EndTime as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "Usage Report (Session Report Request)",
+        USAGE_REPORT_WITH_TIMES,
+        <pfcp_ie::StartTime as pfcp_ie::Ie>::TYPE,
+    ),
+    (
+        "Usage Report (Session Report Request)",
+        USAGE_REPORT_WITH_TIMES,
+        <pfcp_ie::EndTime as pfcp_ie::Ie>::TYPE,
+    ),
+    // "Forwarding Parameters: shall be present when the Apply Action requests the packets to be forwarded" (Table 7.5.2.3-1)
+    (
+        "Create FAR",
+        Trigger::Bit(44, 0, 0x02),
+        <crate::ForwardingParameters as crate::Member>::IE_TYPE,
+    ),
     (
         "Create MAR",
         Trigger::ValueIn(
@@ -298,6 +409,8 @@ fn triggered(t: Trigger, ies: &[RawIe]) -> bool {
             .iter()
             .any(|ie| ie.ie_type == ty && ie.data.get(i).is_some_and(|b| b & mask != 0)),
         Trigger::Both(a, b) => triggered(*a, ies) && triggered(*b, ies),
+        Trigger::Either(a, b) => triggered(*a, ies) || triggered(*b, ies),
+        Trigger::Not(a) => !triggered(*a, ies),
         Trigger::ValueIn(ty, values) => ies.iter().any(|ie| {
             ie.ie_type == ty
                 && ie

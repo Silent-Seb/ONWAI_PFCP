@@ -63,6 +63,10 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
     } else {
         &[]
     };
+    // Table 7.5.2.2-2 NOTE 3: no SDF Filter (23) with an Ethernet Packet Filter (132)
+    let left_out4 = (fields.iter().any(|f| f.ie_type == 23)
+        && fields.iter().any(|f| f.ie_type == 132 && f.applies(i)))
+    .then_some(23);
     let left_out =
         if fields.iter().any(|f| f.ie_type == 383) && fields.iter().any(|f| f.ie_type == 30) {
             Some(if dice.next().is_multiple_of(2) {
@@ -75,7 +79,8 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
         };
     // Tables 7.4.5.1.8-1 and 7.5.2.9-5: one of two conditional IEs shall be present, so the first of each pair always is
     // (357 or 376, 64 or 325)
-    let needed = [(357u16, 376u16), (64, 325)]
+    // and Table 7.4.4.1.3-1: a Remote GTP-U Peer (103) or a GTP-U Path Interface Type (241)
+    let needed = [(357u16, 376u16), (64, 325), (103, 241)]
         .into_iter()
         .find(|&(a, b)| {
             fields.iter().any(|f| f.ie_type == a) && fields.iter().any(|f| f.ie_type == b)
@@ -122,6 +127,7 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
             && Some(f.ie_type) != left_out
             && Some(f.ie_type) != left_out2
             && Some(f.ie_type) != left_out3
+            && Some(f.ie_type) != left_out4
             && !left_pdi.contains(&f.ie_type)
     }) {
         let times = match (f.presence, dice.next() % 4) {
@@ -130,7 +136,9 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
             // the IEs that a trigger in the same group makes mandatory (RTP Header Extension ID, RTP Payload Type, the MBS parameters of
             // an Apply Action of FSSM or MBSU, the Forwarding Policy of a Destination Interface of SGi-LAN / N6-LAN, the Duplicating Parameters of a DUPL, the NW-TT Port
             // Number of a Port Management Information Container): always there
-            _ if [343, 344, 301, 302, 41, 5, 197, 333].contains(&f.ie_type)
+            // (and the Start Time and End Time of a Usage Report, the Forwarding Parameters of a Create FAR, the Measurement Period and
+            // the Reporting Thresholds of the QoS reporting groups)
+            _ if [343, 344, 301, 302, 41, 5, 197, 333, 75, 76, 4, 64, 348].contains(&f.ie_type)
                 && f.presence != Presence::Optional =>
             {
                 1

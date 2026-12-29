@@ -365,9 +365,10 @@ fn minimal_session_establishment() -> SessionEstablishmentRequest {
     );
     req.create_pdr
         .push(CreatePdr::new(PdrId(1), Pdi::new(SourceInterface::ACCESS)));
+    // a FAR that forwards needs its Forwarding Parameters (Table 7.5.2.3-1), so this one drops
     req.create_far.push(CreateFar::new(
         FarId(1),
-        ApplyAction::new().with(ApplyAction::FORW),
+        ApplyAction::new().with(ApplyAction::DROP),
     ));
     req
 }
@@ -696,7 +697,7 @@ fn a_malformed_repetition_inside_a_mandatory_group_is_ignored_too() {
         "00 3c 00 05 00 0a 00 00 01  ",
         "00 39 00 0d 02 00 00 00 00 00 00 00 01 0a 00 00 02  ",
         "00 01 00 1f  00 38 00 02 00 01  00 1d 00 04 00 00 00 64  00 02 00 05 00 14 00 01 00  00 02 00 04 00 14 00 00  ",
-        "00 03 00 0e  00 6c 00 04 00 00 00 01  00 2c 00 02 02 00"
+        "00 03 00 0e  00 6c 00 04 00 00 00 01  00 2c 00 02 01 00"
     ));
     let out = receive(&b, Interface::N4);
     let d = delivered(only(out));
@@ -711,7 +712,7 @@ fn a_malformed_repetition_inside_a_mandatory_group_is_ignored_too() {
         "00 3c 00 05 00 0a 00 00 01  ",
         "00 39 00 0d 02 00 00 00 00 00 00 00 01 0a 00 00 02  ",
         "00 01 00 1f  00 38 00 02 00 01  00 1d 00 04 00 00 00 64  00 02 00 04 00 14 00 00  00 02 00 05 00 14 00 01 00  ",
-        "00 03 00 0e  00 6c 00 04 00 00 00 01  00 2c 00 02 02 00"
+        "00 03 00 0e  00 6c 00 04 00 00 00 01  00 2c 00 02 01 00"
     ));
     assert!(matches!(
         only(receive(&bad_first, Interface::N4)),
@@ -1277,6 +1278,123 @@ fn the_query_all_urrs_flag_and_the_query_urr_ie_exclude_each_other() {
 }
 
 #[test]
+fn the_companions_of_a_trigger_inside_a_group_are_required() {
+    let check =
+        |message: u8, ies: Vec<RawIe>| pfcp_msg::check_message_ies(message, &ies, Interface::N4);
+    let lacks = |c: &Check, ie_type: u16| c.missing.iter().any(|m| m.ie_type == ie_type);
+    // GTP-U Path QoS Control Information (238) of an Association Setup Request: Measurement Period (64) when the QoS Report Trigger (237)
+    // says periodic, and a Remote GTP-U Peer (103) or a GTP-U Path Interface Type (241) (Table 7.4.4.1.3-1)
+    let path = |inner: Vec<RawIe>| check(5, vec![raw(238, tlv_of(&inner))]);
+    let periodic = raw(237, vec![0x01]);
+    assert!(lacks(&path(vec![periodic.clone()]), 64));
+    assert!(!lacks(
+        &path(vec![periodic.clone(), raw(64, vec![0, 0, 0, 5])]),
+        64
+    ));
+    assert!(!lacks(&path(vec![raw(237, vec![0x02])]), 64));
+    assert!(lacks(&path(vec![periodic.clone()]), 103));
+    assert!(!lacks(
+        &path(vec![periodic.clone(), raw(241, vec![1])]),
+        103
+    ));
+    // N6 Delay Measurement Control Information (355): Measurement Period when the Measurement Reporting Type (375) says periodic
+    let n6 = |inner: Vec<RawIe>| check(5, vec![raw(355, tlv_of(&inner))]);
+    assert!(lacks(&n6(vec![raw(375, vec![0x01])]), 64));
+    assert!(!lacks(&n6(vec![raw(375, vec![0x02])]), 64));
+    assert!(!lacks(
+        &n6(vec![raw(375, vec![0x01]), raw(64, vec![0, 0, 0, 5])]),
+        64
+    ));
+    // QoS Monitoring per QoS flow Control Information in a Create SRR (212), Table 7.5.2.9-3: Reporting Thresholds (348) for event
+    // triggered reporting of congestion or data rate, Measurement Period (64) for periodic reporting or event triggered delay
+    let qos = |inner: Vec<RawIe>| {
+        let group = QosMonitoringPerQosFlowControlInformation::IE_TYPE;
+        check(50, vec![raw(212, tlv_of(&[raw(group, tlv_of(&inner))]))])
+    };
+    let event = raw(244, vec![0x01]);
+    let periodic_frequency = raw(244, vec![0x02]);
+    let delay = raw(243, vec![0x01]);
+    let congestion = raw(243, vec![0x10]);
+    assert!(lacks(&qos(vec![event.clone(), congestion.clone()]), 348));
+    assert!(!lacks(&qos(vec![event.clone(), delay.clone()]), 348));
+    assert!(!lacks(
+        &qos(vec![periodic_frequency.clone(), congestion.clone()]),
+        348
+    ));
+    assert!(lacks(&qos(vec![event.clone(), delay.clone()]), 64));
+    assert!(lacks(
+        &qos(vec![periodic_frequency.clone(), congestion.clone()]),
+        64
+    ));
+    assert!(!lacks(&qos(vec![event.clone(), congestion.clone()]), 64));
+    assert!(!lacks(
+        &qos(vec![periodic_frequency, delay, raw(64, vec![0, 0, 0, 5])]),
+        64
+    ));
+    // a Create FAR that forwards needs its Forwarding Parameters (Table 7.5.2.3-1)
+    let far = |apply: u8, extra: Vec<RawIe>| {
+        let mut inner = vec![raw(108, vec![0, 0, 0, 1]), raw(44, vec![apply, 0])];
+        inner.extend(extra);
+        check(50, vec![raw(3, tlv_of(&inner))])
+    };
+    assert!(lacks(&far(0x02, vec![]), 4));
+    assert!(!lacks(&far(0x01, vec![]), 4));
+    assert!(!lacks(
+        &far(0x02, vec![raw(4, tlv_of(&[raw(42, vec![1])]))]),
+        4
+    ));
+    // a Usage Report of a Session Report Request has its Start Time (75) and End Time (76), except for START, STOPT and MACAR
+    // (Table 7.5.8.3-1)
+    let report = |trigger: Vec<u8>, times: bool| {
+        let mut inner = vec![
+            raw(81, vec![0, 0, 0, 1]),
+            raw(104, vec![0, 0, 0, 0]),
+            raw(63, trigger),
+        ];
+        if times {
+            inner.push(raw(75, vec![0, 0, 0, 1]));
+            inner.push(raw(76, vec![0, 0, 0, 2]));
+        }
+        check(56, vec![raw(80, tlv_of(&inner))])
+    };
+    for (trigger, needs) in [
+        (vec![0x02, 0x00], true),  // VOLTH
+        (vec![0x01, 0x40], false), // PERIO, but also MACAR
+        (vec![0x10, 0x00], false), // START
+        (vec![0x20, 0x00], false), // STOPT
+        (vec![0x00, 0x40], false), // MACAR
+    ] {
+        let c = report(trigger.clone(), false);
+        assert_eq!(lacks(&c, 75), needs, "{trigger:?}");
+        assert_eq!(lacks(&c, 76), needs, "{trigger:?}");
+        let c = report(trigger, true);
+        assert!(!lacks(&c, 75) && !lacks(&c, 76));
+    }
+    // the PDI of a PDR: no SDF Filter next to an Ethernet Packet Filter (Table 7.5.2.2-2, NOTE 3)
+    let pdi = |inner: Vec<RawIe>| {
+        check(
+            50,
+            vec![raw(
+                1,
+                tlv_of(&[raw(56, vec![0, 1]), raw(2, tlv_of(&inner))]),
+            )],
+        )
+    };
+    let ethernet = raw(132, tlv_of(&[raw(138, vec![0, 0, 0, 1])]));
+    let sdf = raw(23, vec![0, 0]);
+    let both = pdi(vec![ethernet.clone(), sdf.clone()]);
+    assert!(
+        both.findings
+            .iter()
+            .any(|f| f.ie_type == 23 && f.kind == FindingKind::ExcludedBy(132)),
+        "{:?}",
+        both.findings
+    );
+    assert!(pdi(vec![ethernet]).findings.iter().all(|f| f.ie_type != 23));
+    assert!(pdi(vec![sdf]).findings.iter().all(|f| f.ie_type != 23));
+}
+
+#[test]
 fn the_smf_names_one_n6_delay_measurement_protocol() {
     // "One and only one bit shall be set to "1" when this IE is used by the SMF to indicate the N6 delay measurement protocol to use"
     // (clause 8.2.246); the UPF's own list (Association Setup Request) may have several
@@ -1429,9 +1547,9 @@ fn duplication_requires_its_parameters_and_a_port_container_its_port() {
             .map(|m| m.ie_type)
             .collect::<Vec<_>>()
     };
-    // a Create FAR (3) with FORW and DUPL: Duplicating Parameters (5) on Sxa/Sxb
+    // a Create FAR (3) with DUPL: Duplicating Parameters (5) on Sxa/Sxb
     let far = |extra: Vec<RawIe>, i: Interface| {
-        let mut inner = vec![raw(108, vec![0, 0, 0, 1]), raw(44, vec![0x12, 0])];
+        let mut inner = vec![raw(108, vec![0, 0, 0, 1]), raw(44, vec![0x10, 0])];
         inner.extend(extra);
         missing(50, vec![raw(3, tlv_of(&inner))], i)
     };
@@ -1441,7 +1559,7 @@ fn duplication_requires_its_parameters_and_a_port_container_its_port() {
     assert!(far(vec![], Interface::N4).is_empty());
     // DFRT (octet 5 bit 8) with the Forwarding Parameters: the Redundant Transmission Forwarding Parameters (270) on N4
     let dfrt = |extra: Vec<RawIe>, i: Interface| {
-        let mut inner = vec![raw(108, vec![0, 0, 0, 1]), raw(44, vec![0x82, 0])];
+        let mut inner = vec![raw(108, vec![0, 0, 0, 1]), raw(44, vec![0x80, 0])];
         inner.extend(extra);
         missing(50, vec![raw(3, tlv_of(&inner))], i)
     };
