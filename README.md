@@ -6,7 +6,7 @@ written from **3GPP TS 29.244 Rel-20 v20.1.0**. One codec serves all of them; th
 
 > **Status: all 15 steps of the plan are done** and in the repository (not published to crates.io: version 0.0.1, `publish = false`). The library has been checked against
 > hand vectors, scapy's PFCP layer, Wireshark's dissector, property tests and fuzzing, and, by hand, against one lab capture of a real SMF and UPF on N4 (6 messages, not in the repository), but **not against field
-> traffic that holds the cases of the four ambiguous points** ([`docs/testing.md`](docs/testing.md)). Rules taken from specifications that are not in the local folder are marked **verify**; see [`docs/specs.md`](docs/specs.md).
+> traffic that holds the cases of the four ambiguous points** ([`docs/testing.md`](docs/testing.md)). Rules taken from specifications that are not in the local folder are marked **verify**; see [`docs/specs.md`](docs/specs.md). What is still open is tracked in [`docs/open-items.md`](docs/open-items.md).
 
 **It is a library, not a network function.** It does not forward packets, does not store PDR/FAR/QER/URR state and has no UPF or SMF logic. You plug it into
 an SMF, UPF, SGW-C/U, PGW-C/U, TDF or into a test tool, and you keep ownership of session state and of what the rules mean.
@@ -73,7 +73,7 @@ ONWAI_PFCP/
     onwai-pfcp-udp/    tokio UDP endpoint and the simulators (smf_sim/upf_sim, sgwc_sim/sgwu_sim)
     xtask/             cargo xtask gen | check (the generator)
   fuzz/                cargo-fuzz targets (own workspace, nightly)
-  docs/                architecture.md, procedures.md, testing.md, specs.md, spec-model.md, ie-coverage.md (generated)
+  docs/                architecture.md, procedures.md, testing.md, open-items.md, specs.md, spec-model.md, ie-coverage.md (generated)
 ```
 
 **Design in four rules.** (1) The generator reads the *regular* tables of the specification (which IEs a message or grouped IE carries, M/C/O, repeatable or not, per-interface X marks, the
