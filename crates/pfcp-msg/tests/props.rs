@@ -49,7 +49,8 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
             None
         };
     // Table 7.5.2.2-2: with a Traffic Endpoint ID (131) the PDI has no Local F-TEID (21), Network Instance (22), UE IP address (93) and
-    // Local Ingress Tunnel (308): the one or the others
+    // Local Ingress Tunnel (308): the one or the others. With the Traffic Endpoint ID it has no QFI (124) either, as the Traffic
+    // Endpoint of the same message may have QFIs
     let left_pdi: &[u16] = if fields
         .iter()
         .any(|f| f.ie_type == 131 && f.presence != Presence::Mandatory)
@@ -58,7 +59,7 @@ fn ies_of(fields: &[FieldSpec], i: Interface, dice: &mut Dice, depth: usize, out
         if dice.next().is_multiple_of(2) {
             &[131]
         } else {
-            &[21, 22, 93, 308]
+            &[21, 22, 93, 124, 308]
         }
     } else {
         &[]

@@ -1175,6 +1175,44 @@ fn a_pdi_with_a_traffic_endpoint_has_none_of_the_endpoint_ies() {
 }
 
 #[test]
+fn a_pdi_has_no_qfi_when_its_traffic_endpoint_in_the_same_message_has_them() {
+    // Table 7.5.2.2-2: (the IE type of the endpoint group, the IE type of the PDR group) in an establishment and a modification
+    let endpoint = |ie_type, id: u8, qfi: bool| {
+        let mut inner = vec![raw(131, vec![id])];
+        if qfi {
+            inner.push(raw(124, vec![9]));
+        }
+        raw(ie_type, tlv_of(&inner))
+    };
+    let pdr = |ie_type, id: u8, qfi: bool| {
+        let mut pdi = vec![raw(20, vec![0]), raw(131, vec![id])];
+        if qfi {
+            pdi.push(raw(124, vec![9]));
+        }
+        raw(
+            ie_type,
+            tlv_of(&[raw(56, vec![0, 1]), raw(2, tlv_of(&pdi))]),
+        )
+    };
+    let excluded = |message_type, ies: &[RawIe]| {
+        pfcp_msg::check_message_ies(message_type, ies, Interface::N4)
+            .findings
+            .iter()
+            .filter(|f| f.ie_type == 124 && f.kind == FindingKind::ExcludedBy(131))
+            .count()
+    };
+    // Create Traffic Endpoint 127, Create PDR 1; Update Traffic Endpoint 129, Update PDR 9
+    assert_eq!(excluded(50, &[endpoint(127, 1, true), pdr(1, 1, true)]), 1);
+    assert_eq!(excluded(52, &[endpoint(129, 1, true), pdr(9, 1, true)]), 1);
+    assert_eq!(excluded(52, &[endpoint(127, 1, true), pdr(9, 1, true)]), 1);
+    // no QFI on one side, another endpoint, or an endpoint of an earlier message
+    assert_eq!(excluded(50, &[endpoint(127, 1, false), pdr(1, 1, true)]), 0);
+    assert_eq!(excluded(50, &[endpoint(127, 1, true), pdr(1, 1, false)]), 0);
+    assert_eq!(excluded(50, &[endpoint(127, 2, true), pdr(1, 1, true)]), 0);
+    assert_eq!(excluded(52, &[pdr(9, 1, true)]), 0);
+}
+
+#[test]
 fn the_tables_that_limit_the_instances_of_an_ie_are_kept_to() {
     // clause 7.6.10: "When the number of repetitions of information elements is specified, only the contents of specified repeated
     // information elements shall be handled"

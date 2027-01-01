@@ -2,7 +2,7 @@
 //! IEs do not belong on this interface. This works on the raw IE list, so it sees mandatory IEs that are `Option` fields of the
 //! generated types because they do not apply on every interface (e.g. Precedence is mandatory on N4 and absent on Sxa).
 
-use pfcp_ie::{Cause, Ie};
+use pfcp_ie::{Cause, Ie, Qfi, TrafficEndpointId};
 use pfcp_wire::{RawIe, parse_ies};
 
 use crate::{FieldSpec, Finding, FindingKind, GROUPED, Interface, MESSAGES, Presence};
@@ -66,7 +66,7 @@ const EXCLUSIONS: [(&str, u16, u16); 7] = [
     ),
     // "This IE shall not be present if Traffic Endpoint ID is present" (Table 7.5.2.2-2 of the PDI, also in the Update PDR): the
     // Local F-TEID, the Local Ingress Tunnel, the Network Instance and the UE IP Address (the QFI only when the Traffic Endpoint has the
-    // QFIs, which needs state, and is not here)
+    // QFIs: see `check_traffic_endpoint_qfi`)
     (
         "PDI",
         <pfcp_ie::TrafficEndpointId as pfcp_ie::Ie>::TYPE,
@@ -450,6 +450,7 @@ pub fn check_message_ies(message_type: u8, ies: &[RawIe], interface: Interface) 
     if let Some((name, fields)) = message_fields(message_type) {
         check_fields(name, fields, ies, interface, true, &mut c);
         check_rejection(message_type, name, fields, ies, interface, &mut c);
+        check_traffic_endpoint_qfi(ies, &mut c);
     }
     c
 }
@@ -504,6 +505,46 @@ pub fn check_cause_conditions(
             cause: Cause::CONDITIONAL_IE_MISSING,
         })
         .collect()
+}
+
+/// "This IE [QFI] shall not be present if Traffic Endpoint ID is present and the QFI(s) are included in the Traffic Endpoint" (Table
+/// 7.5.2.2-2 of the PDI). Judged where the message itself creates or updates that Traffic Endpoint with QFIs; one that an earlier
+/// message created needs the state of the session.
+fn check_traffic_endpoint_qfi(ies: &[RawIe], c: &mut Check) {
+    let inner = |ie: &RawIe| parse_ies(&ie.data).unwrap_or_default();
+    let of_type = |ie_type: u16| ies.iter().filter(move |ie| ie.ie_type == ie_type);
+    let with_qfi: Vec<Vec<u8>> = of_type(<crate::CreateTrafficEndpoint as crate::Member>::IE_TYPE)
+        .chain(of_type(
+            <crate::UpdateTrafficEndpoint as crate::Member>::IE_TYPE,
+        ))
+        .map(inner)
+        .filter(|endpoint| endpoint.iter().any(|ie| ie.ie_type == Qfi::TYPE))
+        .flatten()
+        .filter(|ie| ie.ie_type == TrafficEndpointId::TYPE)
+        .map(|ie| ie.data)
+        .collect();
+    if with_qfi.is_empty() {
+        return;
+    }
+    let pdrs = of_type(<crate::CreatePdr as crate::Member>::IE_TYPE)
+        .chain(of_type(<crate::UpdatePdr as crate::Member>::IE_TYPE));
+    for pdi in pdrs
+        .flat_map(inner)
+        .filter(|ie| ie.ie_type == <crate::Pdi as crate::Member>::IE_TYPE)
+    {
+        let pdi = inner(&pdi);
+        if pdi.iter().any(|ie| ie.ie_type == Qfi::TYPE)
+            && pdi
+                .iter()
+                .any(|ie| ie.ie_type == TrafficEndpointId::TYPE && with_qfi.contains(&ie.data))
+        {
+            c.findings.push(Finding {
+                parent: "PDI",
+                ie_type: Qfi::TYPE,
+                kind: FindingKind::ExcludedBy(TrafficEndpointId::TYPE),
+            });
+        }
+    }
 }
 
 /// Clause 7.2.3.2: a response that rejects the request carries the Cause and nothing else but the Node ID, the Offending IE and, in a

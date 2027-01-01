@@ -25,9 +25,8 @@ These need to know what the peer already holds. They are the application's job a
   modified shall not be included" (Tables 7.5.4.2-1, 7.5.4.3-1, 7.5.4.5-1, 7.5.4.13-1 and the other Update tables). A missing IE cannot be told
   from an unchanged one.
 * **PDI QFI exclusion** (Table 7.5.2.2-2): "QFI shall not be present if Traffic Endpoint ID is present and the QFI(s) are included in
-  the Traffic Endpoint". Decidable only where the Traffic Endpoint is in the same message (a Session Establishment Request with its
-  Create Traffic Endpoint); not done even for that case yet. **Possible next step:** a same-message cross-check; the case of an endpoint
-  created in an earlier message stays with the application.
+  the Traffic Endpoint". Checked only where the same message creates or updates that Traffic Endpoint with QFIs; an endpoint from an
+  earlier message stays with the application.
 * **Rules that depend on negotiated features or earlier messages**, for example PFD Contents with several values (PFDE feature), the
   CP F-SEID and Node ID of an SMF that takes a session over, PDU Set Importance for N6-unmarked PDUs, Source Interface Type given both
   at a Traffic Endpoint and in its PDRs (Table 7.5.2.7-1 NOTE 4), the Packet Delay Thresholds condition ("reporting is required upon
